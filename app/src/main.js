@@ -1,6 +1,14 @@
 import { construirEscena } from "./escena.js";
+import { construirFunciones } from "./escenaFunciones.js";
+import { crearFuncionATrozos, crearFuncionNormal } from "./matematicas/index.js";
 
-export function reconstruirEscena(api) {
+/**
+ * Reconstruye la escena desde cero.
+ *
+ * El constructor es un parámetro para poder representar tanto la escena de
+ * prueba como las funciones configuradas por el usuario.
+ */
+export function reconstruirEscena(api, construir = construirEscena) {
 
     console.log("Reconstruyendo escena...");
 
@@ -16,7 +24,7 @@ export function reconstruirEscena(api) {
     }
 
     // Construir la escena desde cero
-    construirEscena(api);
+    construir(api);
 
     const totalObjetos = api.getObjectNumber();
 
@@ -25,3 +33,90 @@ export function reconstruirEscena(api) {
 
     return totalObjetos;
 }
+
+// --------------------------------------------------
+// CONFIGURACIÓN DE LA INTERFAZ → MODELOS
+// --------------------------------------------------
+
+function esConfiguracionVacia(configuracion) {
+    if (!configuracion || typeof configuracion !== "object") {
+        return true;
+    }
+
+    if (configuracion.type === "piecewise") {
+        const tramos = Array.isArray(configuracion.pieces)
+            ? configuracion.pieces
+            : [];
+
+        return tramos.every(
+            tramo => String(tramo?.expression ?? "").trim() === ""
+        );
+    }
+
+    return String(configuracion.expression ?? "").trim() === "";
+}
+
+function crearModelo(configuracion) {
+    if (configuracion.type === "piecewise") {
+        const tramos = Array.isArray(configuracion.pieces)
+            ? configuracion.pieces
+            : [];
+
+        return crearFuncionATrozos(tramos.map(tramo => ({
+            expresion: tramo?.expression,
+            inferior: tramo?.lower,
+            superior: tramo?.upper,
+            inferiorIncluido: tramo?.lowerClosed,
+            superiorIncluido: tramo?.upperClosed
+        })));
+    }
+
+    return crearFuncionNormal(configuracion.expression);
+}
+
+/**
+ * Convierte la configuración de la interfaz en modelos del motor matemático.
+ *
+ * Las funciones sin ninguna expresión se omiten. Los errores se devuelven
+ * asociados al número de función para poder mostrarlos junto a ella.
+ */
+export function crearModelos(configuracionFunciones) {
+    const lista = Array.isArray(configuracionFunciones)
+        ? configuracionFunciones
+        : [];
+
+    const modelos = [];
+    const errores = [];
+
+    lista.forEach((configuracion, indice) => {
+        const id = Number.isInteger(configuracion?.id)
+            ? configuracion.id
+            : indice + 1;
+
+        if (esConfiguracionVacia(configuracion)) {
+            return;
+        }
+
+        try {
+            modelos.push({ id, modelo: crearModelo(configuracion) });
+        } catch (error) {
+            errores.push({ id, error });
+        }
+    });
+
+    return { modelos, errores };
+}
+
+/**
+ * Representa los modelos indicados, reconstruyendo la escena completa.
+ */
+export function representarFunciones(api, modelos) {
+    let informe = null;
+
+    const objetos = reconstruirEscena(api, apiGeoGebra => {
+        informe = construirFunciones(apiGeoGebra, modelos);
+    });
+
+    return { objetos, informe };
+}
+

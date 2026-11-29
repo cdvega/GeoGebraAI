@@ -1,4 +1,8 @@
-import { reconstruirEscena } from "./src/main.js";
+import {
+    crearModelos,
+    reconstruirEscena,
+    representarFunciones
+} from "./src/main.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -7,6 +11,8 @@ const countSelector = document.getElementById("function-count");
 
 let functions = [createFunction(1)];
 let appletCreated = false;
+let apiGeoGebra = null;
+let modelosActuales = [];
 
 // --------------------------------------------------
 // MODELO DE DATOS
@@ -137,6 +143,10 @@ function renderFunctions() {
                         ${createCheckbox(func, "monotonicity", "Monotonía")}
                         ${createCheckbox(func, "extrema", "Extremos")}
                     </div>
+
+                    <p class="analysis-note">
+                        El análisis matemático se incorporará en la siguiente etapa.
+                    </p>
                 </div>
 
             </div>
@@ -514,10 +524,106 @@ function showConfiguration() {
 function showGraph() {
     configView.classList.add("hidden");
     graphView.classList.remove("hidden");
+}
+
+// --------------------------------------------------
+// MENSAJES DE CONFIGURACIÓN
+// --------------------------------------------------
+
+function renderMessages(mensajes) {
+    const contenedor = document.getElementById("config-messages");
+
+    if (!contenedor) return;
+
+    contenedor.innerHTML = "";
+
+    if (mensajes.length === 0) {
+        contenedor.hidden = true;
+        return;
+    }
+
+    mensajes.forEach(({ tipo, mensaje }) => {
+        const parrafo = document.createElement("p");
+        parrafo.className = `message message-${tipo}`;
+        parrafo.textContent = mensaje;
+        contenedor.appendChild(parrafo);
+    });
+
+    contenedor.hidden = false;
+}
+
+function mensajesDeErrores(errores) {
+    return errores.map(({ id, error }) => ({
+        tipo: "error",
+        mensaje: `Función ${id}: ${error.message}`
+    }));
+}
+
+// --------------------------------------------------
+// REPRESENTACIÓN DE LAS FUNCIONES
+// --------------------------------------------------
+
+function construirEscenaActual() {
+    if (!apiGeoGebra || modelosActuales.length === 0) return;
+
+    try {
+        const { objetos, informe } = representarFunciones(
+            apiGeoGebra,
+            modelosActuales
+        );
+
+        console.log("Funciones representadas:", informe);
+        console.log("Objetos de la construcción:", objetos);
+
+        if (informe.advertencias.length > 0) {
+            console.warn(
+                "Advertencias de la representación:",
+                informe.advertencias
+            );
+
+            renderMessages(informe.advertencias.map(advertencia => ({
+                tipo: "aviso",
+                mensaje: advertencia.mensaje
+            })));
+        }
+    } catch (error) {
+        console.error(error);
+
+        renderMessages([{
+            tipo: "error",
+            mensaje: `No se pudo representar: ${error.message}`
+        }]);
+
+        showConfiguration();
+    }
+}
+
+function representarConfiguracion() {
+    const { modelos, errores } = crearModelos(functions);
+
+    if (errores.length > 0) {
+        renderMessages(mensajesDeErrores(errores));
+        return;
+    }
+
+    if (modelos.length === 0) {
+        renderMessages([{
+            tipo: "aviso",
+            mensaje: "Escribe al menos una expresión para representar."
+        }]);
+        return;
+    }
+
+    modelosActuales = modelos;
+    renderMessages([]);
+    showGraph();
 
     if (!appletCreated) {
         initializeGeoGebra();
+        return;
     }
+
+    construirEscenaActual();
 }
 
 // --------------------------------------------------
@@ -533,13 +639,18 @@ function initializeGeoGebra() {
         autoHeight: false,
         allowUpscale: true,
         showToolBar: true,
-        showAlgebraInput: true,
+        showAlgebraInput: false,
         showMenuBar: true,
         showResetIcon: true,
         enableRightClick: true,
         language: "es",
 
+        // Solo la vista gráfica. Los valores de este parámetro son los del
+        // comando SetPerspective: "G" = vista gráfica.
+        perspective: "G",
+
         appletOnLoad: function (api) {
+            apiGeoGebra = api;
             window.ggbApi = api;
 
             window.reconstruirEscena = () => {
@@ -549,7 +660,7 @@ function initializeGeoGebra() {
             console.log("GeoGebra Classic cargado correctamente.");
             console.log("Versión:", api.getVersion());
 
-            reconstruirEscena(api);
+            construirEscenaActual();
         }
     };
 
@@ -563,7 +674,7 @@ function initializeGeoGebra() {
 
 document.getElementById("show-graph").addEventListener(
     "click",
-    showGraph
+    representarConfiguracion
 );
 
 document.getElementById("back-to-config").addEventListener(

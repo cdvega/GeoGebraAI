@@ -1,5 +1,8 @@
 # GeoGebraAI
 
+> **Nombre visible de la aplicación: Descartes.**
+> El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
+
 ## 1. Descripción del proyecto
 
 GeoGebraAI es un entorno de desarrollo programático para crear construcciones matemáticas y geométricas complejas utilizando **JavaScript y la API oficial de GeoGebra Classic Web**.
@@ -9,6 +12,10 @@ El objetivo es generar escenas de GeoGebra mediante código, de forma estructura
 Las construcciones resultantes deben poder exportarse como archivos `.ggb` independientes, editables y plenamente funcionales en GeoGebra Classic.
 
 El proyecto utiliza el propio motor matemático y geométrico de GeoGebra. No pretende implementar un motor geométrico alternativo ni reproducir sus funcionalidades.
+
+Descartes incorpora además un **motor matemático propio** cuya misión no es calcular, sino **interpretar y estructurar** lo que escribe el usuario: sintaxis, árbol de la expresión, parámetros y restricciones de dominio. Los cálculos (dominio resuelto, límites, discontinuidades, derivadas, extremos y asíntotas) se delegan en los motores de GeoGebra, incluido su CAS. Así, lo que se analiza y lo que se dibuja procede siempre de la misma fuente.
+
+El motor matemático y la representación cubren las **etapas 1 y 2**: interpretación de las expresiones, modelo estructural y dibujo en GeoGebra con deslizadores para los parámetros. La delegación del análisis en el CAS de GeoGebra se incorporará en las etapas siguientes.
 
 ## 2. Objetivos principales
 
@@ -20,6 +27,10 @@ El proyecto utiliza el propio motor matemático y geométrico de GeoGebra. No pr
 - Comprobar que las construcciones se ejecutan correctamente.
 - Exportar el resultado como archivo `.ggb` independiente y editable.
 - Mantener un código comprensible, mantenible y fácil de ampliar.
+- Interpretar las expresiones matemáticas mediante un analizador propio, sin catálogos cerrados de funciones.
+- Detectar automáticamente los parámetros y preparar sus deslizadores.
+- Conservar la expresión original, el dominio, las restricciones y las posibles singularidades.
+- Delegar el análisis matemático en los motores de GeoGebra y su CAS, sin duplicar sus cálculos.
 
 ## 3. Tecnologías utilizadas
 
@@ -31,8 +42,11 @@ El proyecto utiliza el propio motor matemático y geométrico de GeoGebra. No pr
 - `deployggb.js` para integrar GeoGebra en la aplicación.
 - Visual Studio Code como entorno de desarrollo.
 - Live Server para ejecutar la aplicación localmente.
+- Node.js y `node:test`, solo para ejecutar las pruebas del motor.
 
 La aplicación se ejecuta en un navegador web. GeoGebra Classic Web proporciona el motor de construcción.
+
+El motor matemático no utiliza ninguna librería externa. Se ejecuta tanto en el navegador como en Node, porque no depende del DOM ni de APIs exclusivas de Node.
 
 ## 4. Arquitectura del proyecto
 
@@ -44,14 +58,18 @@ GeoGebraAI/
 ├── app/
 │   ├── index.html
 │   ├── app.js
-│   └── style.css
+│   ├── style.css
+│   └── src/
+│       ├── main.js
+│       ├── escena.js
+│       ├── escenaFunciones.js  representación de las funciones
+│       ├── matematicas/        motor matemático (sin GeoGebra)
+│       └── geogebra/           puente con la API de GeoGebra
 │
-├── src/
-│   ├── main.js
-│   └── escena.js
+├── pruebas/                    pruebas del motor (no se despliegan)
+├── output/                     archivos generados (.ggb)
 │
-├── output/
-│
+├── .github/workflows/          despliegue de app/ en GitHub Pages
 ├── package.json
 └── README.md
 ```
@@ -81,7 +99,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Define las dimensiones y distribución de los elementos.
 - Gestiona el espacio ocupado por GeoGebra.
 
-### 4.2. Carpeta src/
+### 4.2. Carpeta app/src/
 
 Contiene la lógica del proyecto.
 
@@ -104,20 +122,114 @@ Su función `construirEscena(api)` recibe la API de GeoGebra y ejecuta los coman
 
 En el futuro, esta lógica podrá dividirse en módulos especializados.
 
-### 4.3. Carpeta output/
+**matematicas/**
+
+Motor matemático de Descartes. Se describe en el apartado 4.3.
+
+**escenaFunciones.js**
+
+Construye la representación de las funciones configuradas: mide la unidad angular del applet, crea los deslizadores de los parámetros y define una función de GeoGebra por cada una (`f_1`, `f_2`, ...).
+
+El applet se configura para mostrar **solo la vista gráfica** (`perspective: "G"`, el mismo valor que el comando `SetPerspective`). Cada función se colorea con la paleta y se etiqueta junto a la curva con su nombre, `f_1(x)`. Los deslizadores se hacen visibles explícitamente en la vista gráfica porque no hay panel de álgebra.
+
+**geogebra/**
+
+Puente con la API oficial de GeoGebra:
+
+- `comandos.js`: ejecutar comandos comprobando su resultado, leer valores del XML de un objeto, eliminar objetos auxiliares y configurar rótulos, colores y visibilidad.
+- `unidadAngular.js`: sonda que determina si el applet interpreta grados o radianes.
+- `textoGeoGebra.js`: traducción del AST a sintaxis de GeoGebra, incluidos los tramos con `If` y la conversión angular.
+- `latex.js`: conversión del AST a LaTeX para la leyenda, con la forma simbólica de cada expresión (parámetros incluidos). Las funciones a trozos se escriben con llaves mediante `\begin{cases}`, una fila por tramo.
+- `leyenda.js`: leyenda de la esquina superior izquierda con el nombre, la forma simbólica y el color de cada función, anclada con `Corner(1, 4)` y sin sustituir los valores de los parámetros. La separación entre entradas tiene en cuenta las filas que ocupa cada una; si el renderizador rechazara las llaves, se reintenta con la forma en línea.
+- `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial.
+
+La conversión angular es necesaria porque la API no ofrece un método documentado para fijar la unidad. Si el applet está en grados, `sin(x)` se traduce como `sin(x * 180 / pi)`, que produce la misma gráfica que en radianes. Si la sonda no se puede leer, no se representa nada y se muestra un aviso, en lugar de dibujar en unidades equivocadas.
+
+### 4.3. Carpeta app/src/matematicas/
+
+Contiene el motor matemático de Descartes.
+
+Es JavaScript puro: no depende de GeoGebra ni del DOM, y puede ejecutarse tanto en el navegador como en Node. El resto de la aplicación debe importar siempre desde `matematicas/index.js`.
+
+**Principio de diseño.** Descartes interpreta y estructura; GeoGebra calcula. El motor conserva toda la información estructural necesaria y no decide propiedades matemáticas por su cuenta.
+
+| Módulo | Responsabilidad |
+|---|---|
+| `errores.js` | `ErrorExpresion` con tipo y posición del carácter problemático. |
+| `catalogo.js` | Constantes y funciones admitidas, con aridad, restricciones y semántica. |
+| `ast.js` | Nodos del árbol sintáctico, recorrido, símbolos y texto canónico. |
+| `analizadorSintactico.js` | Análisis léxico y sintáctico: precedencia, signo, potencia y multiplicación implícita. |
+| `restricciones.js` | Restricciones de dominio deducibles de la estructura, sin resolver. |
+| `parametros.js` | Detección de parámetros y de sus valores y rangos iniciales. |
+| `evaluador.js` | Evaluación numérica de contraste, no de análisis. |
+| `expresion.js` | Modelo estructural de una expresión analizada. |
+| `modelo.js` | Funciones normales y a trozos: intervalos, dominio declarado y advertencias. |
+| `index.js` | API pública del motor. |
+
+**Representación interna.** El árbol sintáctico abstracto (AST) es propio y fiel a lo escrito por el usuario:
+
+```js
+{ tipo: "numero",    valor, texto, posicion }
+{ tipo: "simbolo",   nombre, posicion }
+{ tipo: "operacion", operador, operandos, posicion }
+{ tipo: "funcion",   nombre, argumentos, posicion }
+```
+
+**Convenios del modelo**
+
+- No se simplifica nunca. `(x^2 - 1)/(x - 1)` conserva la división y, con ella, la discontinuidad evitable en `x = 1`.
+- Las restricciones de dominio guardan la subexpresión original, su texto y su posición: denominador distinto de cero, radicando no negativo, argumento de logaritmo positivo, arcos entre -1 y 1, coseno distinto de cero y potencias de exponente no entero.
+- Las restricciones constantes que se cumplen siempre se descartan; las que no se cumplen nunca se marcan como imposibles (`sqrt(-1)`, `1/0`, `tan(pi/2)`).
+- Los parámetros son los símbolos distintos de `x` y de las constantes `pi` y `e`. Cada uno lleva `valor`, `minimo`, `maximo` y `paso`, listos para crear un deslizador.
+- Las funciones a trozos guardan sus intervalos declarados y avisan de solapamientos, huecos y fronteras compartidas, sin corregirlos en silencio.
+- La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
+- `evaluarAST()` y `evaluarFuncion()` son herramientas de contraste: comprueban la fidelidad del modelo y las indefiniciones, pero no deciden propiedades matemáticas del análisis.
+
+**Estado actual.** Las etapas 1 y 2 están implementadas y probadas: sintaxis, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, y representación en GeoGebra con deslizadores. El dominio resuelto, los límites y la clasificación de discontinuidades se delegarán en el CAS de GeoGebra.
+
+### 4.4. Carpeta pruebas/
+
+Contiene las pruebas del motor matemático. Se ejecutan con el runner nativo de Node, sin dependencias externas:
+
+```bash
+npm test
+```
+
+Las pruebas importan los módulos desde `../app/src/matematicas/index.js`. Esta carpeta no se despliega: el flujo de GitHub Pages publica únicamente `app/`.
+
+Comprobación rápida en la consola del navegador, con Live Server abierto en `app/`:
+
+```js
+const m = await import("./src/matematicas/index.js");
+const f = m.crearFuncionNormal("(x^2 - 1)/(x - 1)");
+
+f.dominio.restricciones[0].texto; // "x - 1"  (la discontinuidad no se pierde)
+m.evaluarFuncion(f, 1);           // undefined
+m.evaluarFuncion(f, 3);           // 4
+```
+
+### 4.5. Carpeta output/
 
 Contendrá los archivos generados por el proyecto, principalmente las construcciones exportadas en formato `.ggb`.
 
 Los archivos de salida no deben confundirse con el código fuente que genera las construcciones.
 
-### 4.4. package.json
+### 4.6. package.json
 
 Contiene la configuración básica del proyecto.
 
-Actualmente utiliza módulos ES mediante:
+Utiliza módulos ES mediante:
 
 ```json
 "type": "module"
+```
+
+Define además el comando de pruebas del motor:
+
+```json
+"scripts": {
+    "test": "node --test \"pruebas/*.test.js\""
+}
 ```
 
 ## 5. Flujo de ejecución
@@ -132,23 +244,42 @@ El funcionamiento de GeoGebraAI sigue este recorrido:
 6. La función recibe el objeto `api`.
 7. `app.js` entrega la API a `main.js`.
 8. `main.js` coordina la construcción.
-9. Los módulos de `src/` ejecutan comandos mediante la API.
+9. Los módulos de `app/src/` ejecutan comandos mediante la API.
 10. GeoGebra crea y representa los objetos geométricos.
 
 La API es el mecanismo de comunicación entre nuestro código JavaScript y el motor de GeoGebra.
+
+Al representar funciones, el recorrido es:
+
+1. `app.js` construye los modelos con el motor matemático y, si hay errores, los muestra junto a las funciones sin cambiar de vista.
+2. `main.js` limpia la construcción y llama a `escenaFunciones.js`.
+3. Se mide la unidad angular del applet con una sonda `sin(1)`.
+4. Se crean los deslizadores de los parámetros.
+5. Se define una función de GeoGebra por cada modelo: `f_1(x) = ...`, `f_2(x) = ...`.
+6. GeoGebra dibuja las funciones.
+
+El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El análisis (dominio resuelto, límites, discontinuidades...) se incorporará en la etapa siguiente, delegado en el CAS de GeoGebra.
 
 ## 6. API de GeoGebra
 
 El proyecto debe utilizar la API oficial de GeoGebra Classic.
 
-Algunos métodos ya utilizados son:
+Métodos de la API que utiliza o utilizará el proyecto:
 
 | Método | Función |
 |---|---|
 | `evalCommand()` | Ejecutar comandos del lenguaje de GeoGebra. |
+| `evalCommandCAS()` | Pasar una expresión al CAS de GeoGebra y obtener el resultado como cadena. |
+| `evalCommandGetLabels()` | Obtener las etiquetas de los objetos creados por un comando. |
 | `newConstruction()` | Eliminar la construcción actual e iniciar una nueva. |
 | `getObjectNumber()` | Obtener el número de objetos de la construcción. |
 | `getVersion()` | Consultar la versión de GeoGebra. |
+
+Notas verificadas en la documentación oficial:
+
+- Los comandos deben escribirse con su nombre en **inglés**, aunque la aplicación esté en español.
+- `Limit()` puede devolver `undefined` (en la vista de álgebra) o `?` (en el CAS) cuando no puede calcular el límite. El análisis debe representar ese caso como **indeterminado**, nunca inventar un valor.
+- Para funciones definidas a trozos, los límites laterales requieren `LimitAbove()` y `LimitBelow()`.
 
 ### 6.1. Diferencia entre JavaScript y los comandos de GeoGebra
 
@@ -159,7 +290,7 @@ JavaScript se utiliza para:
 - Organizar el programa.
 - Definir funciones.
 - Gestionar parámetros.
-- Realizar cálculos auxiliares.
+- Realizar cálculos auxiliares de presentación, no de análisis matemático.
 - Controlar el flujo de ejecución.
 - Comunicarse con la API.
 
@@ -170,7 +301,7 @@ Los comandos de GeoGebra se utilizan para:
 - Construir rectas y circunferencias.
 - Crear intersecciones.
 - Definir objetos geométricos.
-- Ejecutar operaciones matemáticas propias de GeoGebra.
+- Ejecutar operaciones matemáticas propias de GeoGebra, incluido su CAS.
 
 Por ejemplo:
 
@@ -232,29 +363,34 @@ A medida que aumente la complejidad, las funcionalidades se distribuirán en mó
 La estructura podrá evolucionar, por ejemplo, hacia:
 
 ```text
-src/
+app/src/
 │
 ├── main.js
 ├── escena.js
 │
-├── geometria/
-│   ├── puntos.js
-│   ├── rectas.js
-│   ├── circunferencias.js
-│   └── intersecciones.js
+├── escenaFunciones.js    (en uso) representación de las funciones
 │
-├── funciones/
-│   ├── funciones.js
-│   ├── discontinuidades.js
-│   ├── derivadas.js
-│   └── integrales.js
+├── matematicas/          (en uso) interpretación y modelo estructural
 │
-├── estilos/
-│   └── estilos.js
+├── geogebra/             (en uso) puente con la API: comandos, sonda angular,
+│                          traducción y deslizadores
 │
-└── utilidades/
-    └── utilidades.js
+├── analisis/             (previsto) consultas matemáticas delegadas en GeoGebra
+│                          y su CAS: dominio, límites, discontinuidades, cortes,
+│                          monotonía, extremos y asíntotas
+│
+├── geometria/            (previsto) puntos, rectas, circunferencias e intersecciones
+│
+├── estilos/              (previsto) configuración visual de los objetos
+│
+└── utilidades/           (previsto) funciones auxiliares compartidas
 ```
+
+La separación entre `matematicas/`, `geogebra/` y `analisis/` es deliberada:
+
+- `matematicas/` no conoce GeoGebra.
+- `geogebra/` sabe cómo preguntar a la API y cómo leer sus respuestas, pero no decide qué preguntar.
+- `analisis/` decide qué consultas matemáticas hay que hacer y en qué orden.
 
 Esta estructura es orientativa. Los módulos se crearán únicamente cuando exista una necesidad funcional real.
 
@@ -275,9 +411,9 @@ No se deben crear archivos, carpetas o capas de abstracción innecesarias por an
 
 El código debe ser sencillo y comprensible. No se busca una arquitectura sofisticada, sino una arquitectura sólida y mantenible.
 
-## 11. Protocolo de trabajo para DeepSeek
+## 11. Protocolo de trabajo para el asistente de IA
 
-DeepSeek participará en el desarrollo del proyecto desde Visual Studio Code.
+El asistente de IA participa en el desarrollo del proyecto desde Visual Studio Code.
 
 Debe respetar las siguientes instrucciones:
 
@@ -298,6 +434,7 @@ Debe respetar las siguientes instrucciones:
 5. No inventar métodos de la API.
 6. No eliminar funcionalidades que ya funcionan.
 7. Mantener la compatibilidad con los módulos existentes.
+8. Ejecutar `npm test` antes de dar por terminada una etapa del motor matemático.
 
 ### Al finalizar cada modificación
 
@@ -314,10 +451,15 @@ Debe respetar las siguientes instrucciones:
 Una funcionalidad se considerará terminada cuando:
 
 - El código se ejecute sin errores.
+- Las pruebas del motor (`npm test`) se ejecuten sin fallos.
 - GeoGebra cree correctamente los objetos.
 - Las relaciones matemáticas sean correctas.
+- El motor conserve el dominio, las restricciones y las singularidades de la expresión original.
+- El cálculo matemático proceda de GeoGebra cuando la integración esté disponible; el motor propio solo interpreta y estructura.
 - La reconstrucción no acumule objetos ni produzca resultados inesperados.
 - No se hayan roto funcionalidades anteriores.
 - La construcción pueda exportarse y abrirse correctamente en formato `.ggb` cuando corresponda.
 
 La precisión matemática tiene prioridad sobre la apariencia visual.
+
+Que las pruebas automáticas pasen no sustituye a la comprobación en GeoGebra.
