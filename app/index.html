@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Descartes</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+
+<body>
+
+    <header class="app-header">
+        <h1>Descartes</h1>
+        <span class="header-subtitle">Estudio de funciones</span>
+    </header>
+
+    <main>
+        <section id="config-view" class="view">
+            <div class="page-heading">
+                <div>
+                    <h2>Configuración</h2>
+                    <p>Define las funciones que quieres representar.</p>
+                </div>
+                <button id="show-graph" class="primary-button">
+                    Representar funciones →
+                </button>
+            </div>
+
+            <section class="count-section">
+                <h3>Número de funciones</h3>
+                <div id="function-count" class="count-selector">
+                    <button data-count="1" class="selected">1</button>
+                    <button data-count="2">2</button>
+                    <button data-count="3">3</button>
+                    <button data-count="4">4</button>
+                    <button data-count="5">5</button>
+                </div>
+            </section>
+
+            <section id="functions-container" class="functions-container">
+            </section>
+        </section>
+
+        <section id="graph-view" class="view hidden">
+            <div class="graph-toolbar">
+                <button id="back-to-config" class="secondary-button">
+                    ← Configuración
+                </button>
+                <h2>Representación gráfica</h2>
+            </div>
+
+            <div id="geogebra-container" class="geogebra-container"></div>
+        </section>
+    </main>
+
+
+    <dialog id="syntax-help" class="help-dialog">
+        <div class="help-header">
+            <h2>Ayuda de escritura matemática</h2>
+            <button id="close-help" type="button">✕</button>
+        </div>
+
+        <div class="help-content">
+            <h3>Operaciones básicas</h3>
+            <ul>
+                <li>Suma: <code>x + 2</code></li>
+                <li>Multiplicación: <code>3*x</code></li>
+                <li>División: <code>x/2</code></li>
+                <li>Potencias: <code>x^2</code></li>
+                <li>Raíces: <code>sqrt(x)</code></li>
+                <li>Valor absoluto: <code>abs(x)</code></li>
+            </ul>
+
+            <h3>Exponenciales y logaritmos</h3>
+            <ul>
+                <li>Exponencial: <code>exp(x)</code></li>
+                <li>Logaritmo natural: <code>ln(x)</code></li>
+                <li>Logaritmo decimal: <code>log(x)</code></li>
+                <li>Logaritmo en base a: <code>log(a,x)</code></li>
+            </ul>
+
+            <h3>Trigonometría</h3>
+            <ul>
+                <li><code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code></li>
+                <li><code>asin(x)</code>, <code>acos(x)</code>, <code>atan(x)</code></li>
+            </ul>
+
+            <h3>Constantes</h3>
+            <ul>
+                <li><code>pi</code>: número π</li>
+                <li><code>e</code>: número de Euler</li>
+            </ul>
+
+            <p class="help-note">
+                Los ejemplos muestran la sintaxis prevista para Descartes.
+                El programa deberá interpretarla y validarla antes de representar
+                las funciones.
+            </p>
+        </div>
+    </dialog>
+
+    <script src="https://www.geogebra.org/apps/deployggb.js"></script>
+    <script type="module" src="./app.js"></script>
+
+</body>
+
+</html>

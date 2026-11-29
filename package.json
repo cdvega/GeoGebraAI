@@ -1,0 +1,7 @@
+{
+    "name": "geogebra-ai",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "description": "Entorno de desarrollo programático para GeoGebra Classic"
+}
