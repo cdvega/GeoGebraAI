@@ -1,4 +1,4 @@
-import { reconstruirEscena } from "../src/main.js";
+import { reconstruirEscena } from "./src/main.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
