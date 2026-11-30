@@ -187,7 +187,7 @@ Es JavaScript puro: no depende de GeoGebra ni del DOM, y puede ejecutarse tanto 
 - La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Se admiten alias en castellano (`sen`, `tg`, `arcsen`, `arccos`, `arctg`), que se convierten al nombre canónico, y raíces de cualquier índice con `raiz(n, x)`, con el índice primero (`raiz(3, 8) = 2`); un índice entero impar admite radicandos negativos. Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
 - `evaluarAST()` y `evaluarFuncion()` son herramientas de contraste: comprueban la fidelidad del modelo y las indefiniciones, pero no deciden propiedades matemáticas del análisis.
 
-**Estado actual.** Las etapas 1 y 2 están implementadas y probadas: sintaxis, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, y representación en GeoGebra con deslizadores. El dominio resuelto, los límites y la clasificación de discontinuidades se delegarán en el CAS de GeoGebra.
+**Estado actual.** Las etapas 1 y 2 están implementadas y probadas: sintaxis, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, y representación en GeoGebra con deslizadores. El dominio resuelto, los límites y la clasificación de discontinuidades se delegarán en el CAS de GeoGebra. El plan de esa etapa está en el apartado 13.
 
 ### 4.4. Carpeta pruebas/
 
@@ -329,6 +329,25 @@ https://geogebra.github.io/docs/reference/en/GeoGebra_Apps_API/
 
 https://geogebra.github.io/docs/manual/en/Commands/
 
+### 6.3. Comportamientos comprobados en el applet
+
+Estos comportamientos no se deducen de la documentación y se han comprobado experimentando en GeoGebra Classic Web. No deben re-descubrirse ni contradecirse sin probarlo antes.
+
+| Comportamiento | Consecuencia práctica |
+|---|---|
+| `evalCommand()` devuelve `false` con `SetPointStyle` y `SetPointSize` **aunque los aplique**. | En los comandos cosméticos se ejecuta el comando y se ignora el valor de retorno; solo una excepción se trata como fallo. En los comandos de creación sí se exige `true`. |
+| Un par de coordenadas asignado a un nombre en **minúscula** crea un **vector**, no un punto. | Los puntos internos se nombran con inicial mayúscula (`P_extremo_…`). |
+| Los diálogos de error del applet están desactivados (`showErrorDialogs`). | Un comando rechazado no avisa por pantalla: hay que comprobar el resultado desde el código. |
+| `SetPointStyle(p, 0)` deja el punto relleno y `SetPointStyle(p, 2)` lo deja hueco; `SetPointSize` admite 1–9. | Los marcadores de extremos usan 0/2 y tamaño 3. |
+| El valor numérico de un objeto se lee de su XML: `getXML(obj)` incluye `<value val="…"/>`. | `leerValorDeXML()` centraliza esa lectura; si no hay valor devuelve `null` y nunca se inventa uno. |
+| `evalCommandGetLabels()` devuelve las etiquetas de los objetos creados separadas por comas. | `ejecutarConEtiquetas()` las normaliza a un array. |
+| No existe un método documentado para fijar la unidad angular. | Se mide con una sonda `sin(1)` antes de dibujar (`unidadAngular.js`). |
+| Los comandos van siempre en **inglés**, aunque la interfaz esté en español. | — |
+
+La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
+
+**Pendiente de comprobar (etapa 3):** el comportamiento real del CAS (`evalCommandCAS`) y de la vista CAS. Todavía no se ha utilizado; debe verificarse en la documentación y en el applet antes de escribir código de producción.
+
 ## 7. Reconstrucción de escenas
 
 El proyecto debe poder reconstruir una escena completa desde cero.
@@ -465,3 +484,69 @@ Una funcionalidad se considerará terminada cuando:
 La precisión matemática tiene prioridad sobre la apariencia visual.
 
 Que las pruebas automáticas pasen no sustituye a la comprobación en GeoGebra.
+
+## 13. Traspaso a la etapa 3: análisis con el CAS
+
+Esta sección es el punto de partida para quien aborde la etapa 3. Resume qué está hecho, qué falta, qué decisiones ya están tomadas y qué debe verificarse antes de programar.
+
+### 13.1. Punto de partida
+
+- Etapas 1 y 2 terminadas y verificadas en GeoGebra Classic Web: análisis sintáctico, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, representación con deslizadores, leyendas LaTeX y marcadores de extremos.
+- `npm test` en verde (128 pruebas al cerrar la etapa 2). Conviene ejecutarlo antes de empezar para confirmar el estado de partida.
+- El applet usa la perspectiva `G` (solo vista gráfica) y los diálogos de error están desactivados.
+- El panel «Análisis» de la interfaz todavía muestra el texto «El análisis matemático se incorporará en la siguiente etapa» (`app/app.js`).
+- Los comportamientos del applet ya comprobados están en el apartado 6.3.
+
+### 13.2. Objetivo y alcance
+
+Delegar en el CAS de GeoGebra los cálculos que el motor propio no debe hacer y mostrarlos en el panel de análisis:
+
+1. **Dominio resuelto**: convertir las restricciones ya capturadas (`x - 1 != 0`, `x >= 0`, `ln(x)`…) en condiciones resueltas.
+2. **Fronteras de los tramos**: límites laterales y clasificación de la discontinuidad (salto, evitable o infinita), coherente con los marcadores que ya se dibujan.
+3. **Asíntotas**: verticales, horizontales y oblicuas.
+4. **Interfaz**: presentar los resultados en el panel, con estados de «sin datos», «indeterminado» y error.
+
+Derivadas, monotonía y extremos quedan **fuera** de esta etapa salvo que se acuerde lo contrario. No se añaden funcionalidades no solicitadas.
+
+### 13.3. Sub-etapas
+
+| Sub-etapa | Contenido | Cómo se verifica |
+|---|---|---|
+| 3.0 | Estudio de la API del CAS, sin código de producción: `evalCommandCAS`, cómo se recupera el resultado, si exige la vista CAS visible y cómo se limpia la celda. | Consola del navegador y documentación oficial. |
+| 3.1 | Dominio resuelto a partir de las restricciones. | `1/(x - 1)`, `sqrt(x)`, `ln(x)`. |
+| 3.2 | Límites laterales y discontinuidades en las fronteras de los trozos. | Un salto, una discontinuidad evitable y una asíntota vertical. |
+| 3.3 | Asíntotas. | `1/x`, `(x^2 + 1)/x`, `atan(x)`. |
+| 3.4 | Panel de análisis y pruebas con la API falsa. | Interfaz y `npm test`. |
+
+No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
+
+### 13.4. Reglas específicas de la etapa
+
+- **No inventar** métodos ni parámetros del CAS. Si la documentación no lo confirma, se prueba en la consola del navegador y se anota el resultado en el apartado 6.3.
+- Una consulta que no se puede resolver se presenta como **indeterminado** (`?`, `undefined`); nunca se inventa un valor.
+- Las consultas al CAS son frágiles: un fallo en una consulta no debe impedir dibujar las funciones ni vaciar el resto del análisis; se acumula en el informe de advertencias.
+- El CAS se ejecuta en el applet, no en Node. Las pruebas automáticas usan una **API falsa** (como en `pruebas/escenaFunciones.test.js`) y no pueden validar el CAS real.
+- No se modifica la representación ya verificada (deslizadores, leyendas, marcadores) salvo que la etapa lo exija.
+- Los nombres y los mensajes van en español; los comandos de GeoGebra, en inglés.
+
+### 13.5. Diseño previsto
+
+- `app/src/analisis/`: decide **qué** se pregunta y en qué orden (dominio, fronteras, asíntotas).
+- `app/src/geogebra/cas.js`: sabe **cómo** preguntar al CAS y cómo leer su respuesta; no decide qué preguntar.
+- `app/src/matematicas/`: no cambia de papel; sigue interpretando y estructurando, no calcula.
+- El panel de `app/app.js` se limita a presentar el informe que devuelve la capa de análisis.
+- Cada módulo nuevo recibe `api` como parámetro y devuelve un informe con resultados y advertencias, como `escenaFunciones.js`.
+
+### 13.6. Verificación exigida en cada sub-etapa
+
+1. `npm test` en verde, con pruebas nuevas para toda la lógica que no dependa del applet.
+2. Prueba en el navegador con Live Server y al menos dos funciones de referencia: una normal con restricción y otra a trozos con salto.
+3. Comprobación de que la reconstrucción sigue siendo reproducible y de que no quedan objetos ni resultados auxiliares del CAS.
+4. Confirmación del usuario antes de continuar.
+
+### 13.7. Preguntas abiertas
+
+- ¿`evalCommandCAS` necesita la vista CAS visible o funciona con la perspectiva `G`?
+- ¿Cómo se limpia una celda del CAS para que no se acumulen resultados entre reconstrucciones?
+- ¿La salida del CAS usa la misma sintaxis que la entrada o hay que traducirla para mostrarla?
+- ¿Qué devuelve exactamente en un límite indeterminado: `?`, `undefined` u otra marca?
