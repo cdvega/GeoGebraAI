@@ -52,8 +52,30 @@ export function crearFuncionNormal(texto, opciones = {}) {
     };
 }
 
-function limiteInfinito(valor, texto) {
-    return { valor, texto, infinito: true, incluido: false };
+/**
+ * Un tramo no puede empezar en +∞ ni terminar en −∞: no describiría ningún
+ * intervalo.
+ */
+function comprobarLado(lado, valor) {
+    if (lado === "inferior" && valor === Infinity) {
+        throw new ErrorExpresion(
+            TIPOS_ERROR.LIMITE,
+            "El límite inferior de un tramo no puede ser +∞."
+        );
+    }
+
+    if (lado === "superior" && valor === -Infinity) {
+        throw new ErrorExpresion(
+            TIPOS_ERROR.LIMITE,
+            "El límite superior de un tramo no puede ser −∞."
+        );
+    }
+}
+
+function limiteInfinito(valor, texto, lado) {
+    comprobarLado(lado, valor);
+
+    return { valor, texto, infinito: true, incluido: false, ast: null };
 }
 
 /**
@@ -61,8 +83,8 @@ function limiteInfinito(valor, texto) {
  *
  * Admite:
  *   · ""            → -∞ si es el límite inferior, +∞ si es el superior
- *   · +∞, ∞, inf…   → +∞
- *   · −∞, -∞, -inf…  → -∞
+ *   · −∞, -∞, -inf…  → -∞, solo como límite inferior
+ *   · ∞, +∞, inf…   → +∞, solo como límite superior
  *   · cualquier expresión constante: -2, pi/2, sqrt(2)...
  *
  * Se rechazan las expresiones que dependen de x o de parámetros.
@@ -75,11 +97,11 @@ export function interpretarLimite(texto, lado, contexto = "del intervalo") {
         .toLowerCase();
 
     if (normalizado === "") {
-        return limiteInfinito(lado === "inferior" ? -Infinity : Infinity, "");
+        return limiteInfinito(lado === "inferior" ? -Infinity : Infinity, "", lado);
     }
 
     if (INFINITOS.has(normalizado)) {
-        return limiteInfinito(INFINITOS.get(normalizado), original);
+        return limiteInfinito(INFINITOS.get(normalizado), original, lado);
     }
 
     let ast;
@@ -114,7 +136,7 @@ export function interpretarLimite(texto, lado, contexto = "del intervalo") {
         );
     }
 
-    return { valor, texto: original, infinito: false, incluido: true };
+    return { valor, texto: original, infinito: false, incluido: true, ast };
 }
 
 function resolverInclusion(valorConfigurado, limite) {
@@ -137,7 +159,14 @@ function describirLimite(limite) {
     return limite.texto === "" ? formatearValor(limite.valor) : limite.texto;
 }
 
-function advertenciasDeContinuidad(tramos) {
+/**
+ * Comprueba que los tramos son congruentes:
+ *
+ *   · no pueden solaparse;
+ *   · un punto de frontera no puede pertenecer a dos tramos a la vez;
+ *   · los huecos se avisan, porque pueden ser deliberados.
+ */
+function validarContinuidad(tramos) {
     const advertencias = [];
 
     for (let indice = 1; indice < tramos.length; indice += 1) {
@@ -147,27 +176,23 @@ function advertenciasDeContinuidad(tramos) {
         const inicio = siguiente.intervalo.inferior;
 
         if (fin.valor > inicio.valor) {
-            advertencias.push({
-                tipo: "tramos-solapados",
-                mensaje: `Los tramos ${anterior.numero} y ${siguiente.numero} se solapan entre x = ${formatearValor(inicio.valor)} y x = ${formatearValor(fin.valor)}.`,
-                posicion: null
-            });
-            continue;
+            throw new ErrorExpresion(
+                TIPOS_ERROR.INTERVALO,
+                `Los tramos ${anterior.numero} y ${siguiente.numero} se solapan: el tramo ${siguiente.numero} empieza en ${formatearValor(inicio.valor)}, antes de que termine el tramo ${anterior.numero} (${formatearValor(fin.valor)}).`
+            );
+        }
+
+        if (fin.valor === inicio.valor && fin.incluido && inicio.incluido) {
+            throw new ErrorExpresion(
+                TIPOS_ERROR.INTERVALO,
+                `El punto x = ${formatearValor(fin.valor)} está incluido en los tramos ${anterior.numero} y ${siguiente.numero}; solo puede pertenecer a uno.`
+            );
         }
 
         if (fin.valor < inicio.valor) {
             advertencias.push({
                 tipo: "hueco-entre-tramos",
                 mensaje: `Hay un hueco entre los tramos ${anterior.numero} y ${siguiente.numero}: el intervalo (${formatearValor(fin.valor)}, ${formatearValor(inicio.valor)}) no está cubierto.`,
-                posicion: null
-            });
-            continue;
-        }
-
-        if (fin.incluido && inicio.incluido) {
-            advertencias.push({
-                tipo: "frontera-compartida",
-                mensaje: `El punto x = ${formatearValor(fin.valor)} está incluido en los tramos ${anterior.numero} y ${siguiente.numero}; se usará el primero.`,
                 posicion: null
             });
         }
@@ -183,8 +208,8 @@ function advertenciasDeContinuidad(tramos) {
  *
  *   {
  *     expresion: "x^2 + 1",
- *     inferior: "-2",            // "", "−∞", "+∞" o una expresión constante
- *     superior: "2",
+ *     inferior: "-2",            // "", "−∞" o una expresión constante
+ *     superior: "2",             // "", "+∞" o una expresión constante
  *     inferiorIncluido: true,
  *     superiorIncluido: false
  *   }
@@ -252,7 +277,7 @@ export function crearFuncionATrozos(configuracionTramos, opciones = {}) {
         return { numero, expresion, intervalo: { inferior, superior } };
     });
 
-    advertencias.push(...advertenciasDeContinuidad(tramos));
+    advertencias.push(...validarContinuidad(tramos));
 
     return {
         tipo: "trozos",

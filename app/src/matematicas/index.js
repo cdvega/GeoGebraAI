@@ -20,6 +20,7 @@ export {
     crearSimbolo,
     esConstanteAST,
     simbolosDeAST,
+    sustituirSimbolo,
     textoDeAST
 } from "./ast.js";
 
@@ -31,7 +32,8 @@ export { detectarParametros, PARAMETRO_POR_DEFECTO } from "./parametros.js";
 
 export { extraerRestricciones } from "./restricciones.js";
 
-export { aproximarRacional, evaluarAST } from "./evaluador.js";
+export { aproximarRacional } from "./numeros.js";
+export { evaluarAST } from "./evaluador.js";
 
 export {
     crearFuncionATrozos,

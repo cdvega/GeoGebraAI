@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { crearFuncionNormal } from "../app/src/matematicas/index.js";
+import {
+    crearFuncionATrozos,
+    crearFuncionNormal
+} from "../app/src/matematicas/index.js";
 import { construirFunciones } from "../app/src/escenaFunciones.js";
 import { crearModelos, representarFunciones } from "../app/src/main.js";
 
@@ -13,7 +16,8 @@ function crearApiFalsa(opciones = {}) {
     const {
         valorSonda = Math.sin(1),
         xmlDeSonda,
-        fallar = () => false
+        fallar = () => false,
+        lanzar = () => false
     } = opciones;
 
     const ESQUINAS = Object.freeze({
@@ -34,6 +38,10 @@ function crearApiFalsa(opciones = {}) {
     const api = {
         evalCommand(comando) {
             comandos.push(comando);
+
+            if (lanzar(comando)) {
+                throw new Error("fallo simulado");
+            }
 
             if (fallar(comando)) {
                 return false;
@@ -119,6 +127,14 @@ function crearApiFalsa(opciones = {}) {
             llamadas.push({ metodo: "setColor", etiqueta, color: [rojo, verde, azul] });
         },
 
+        setFixed(etiqueta, fijo, seleccionable) {
+            llamadas.push({ metodo: "setFixed", etiqueta, fijo, seleccionable });
+        },
+
+        setAuxiliary(etiqueta, valor) {
+            llamadas.push({ metodo: "setAuxiliary", etiqueta, valor });
+        },
+
         newConstruction() {
             comandos.length = 0;
             valores.clear();
@@ -153,13 +169,13 @@ test("crea la sonda, los deslizadores y la función en ese orden", () => {
     assert.equal(comandos[1], "a = Slider(-5, 5, 0.1)");
     assert.equal(comandos[2], "b = Slider(-5, 5, 0.1)");
     assert.equal(comandos[3], "f_1(x) = a * x + b");
-    assert.ok(comandos.includes("d_esquina = Corner(1, 4)"));
+    assert.ok(comandos.includes("P_esquina = Corner(1, 4)"));
 
     // La leyenda lleva el nombre y la forma simbólica con parámetros.
     const leyenda = comandos.find(comando => comando.startsWith("Text("));
 
     assert.ok(leyenda.includes('"f_1(x) = a\\,x + b"'));
-    assert.match(leyenda, /d_esquina \+ \(/);
+    assert.match(leyenda, /P_esquina \+ \(/);
     assert.match(leyenda, /, false, true, 1, -1\)$/);
 
     // Junto a la gráfica solo se muestra f_1(x).
@@ -190,9 +206,9 @@ test("crea la sonda, los deslizadores y la función en ese orden", () => {
     // El anclaje permanece; los puntos auxiliares de medida se eliminan.
     assert.deepEqual(eliminados, [
         "d_unidad_prueba",
-        "d_corner_1",
-        "d_corner_3",
-        "d_corner_5"
+        "P_corner_1",
+        "P_corner_3",
+        "P_corner_5"
     ]);
     assert.equal(valores.get("a"), 1);
     assert.equal(valores.get("b"), 1);
@@ -357,7 +373,7 @@ test("si el renderizador rechaza las llaves se usa la forma en línea", () => {
             id: 1,
             type: "piecewise",
             pieces: [
-                { expression: "x", lower: "-1", upper: "0" },
+                { expression: "x", lower: "-1", upper: "0", upperClosed: false },
                 { expression: "x^2", lower: "0", upper: "1" }
             ]
         }
@@ -415,4 +431,218 @@ test("un tramo con expresión vacía se informa como error", () => {
     assert.equal(errores.length, 1);
     assert.equal(errores[0].id, 3);
     assert.match(errores[0].error.message, /tramo 2/i);
+});
+
+test("los huecos entre tramos se informan como aviso, no como error", () => {
+    const { api } = crearApiFalsa();
+
+    const { modelos, errores } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [
+                { expression: "x", lower: "0", upper: "1" },
+                { expression: "x^2", lower: "2", upper: "3" }
+            ]
+        }
+    ]);
+
+    assert.deepEqual(errores, []);
+    assert.equal(modelos.length, 1);
+
+    const informe = construirFunciones(api, modelos);
+
+    assert.equal(informe.advertencias.length, 1);
+    assert.equal(informe.advertencias[0].tipo, "hueco-entre-tramos");
+    assert.match(informe.advertencias[0].mensaje, /^Función 1: /);
+});
+
+test("marca los extremos con punto relleno o círculo hueco", () => {
+    const { api, comandos, llamadas } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [
+                { expression: "x", lower: "0", upper: "1" },
+                {
+                    expression: "x + 2",
+                    lower: "1",
+                    upper: "2",
+                    lowerClosed: false
+                }
+            ]
+        }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    assert.ok(comandos.includes("P_extremo_1_1_inferior = (0, 0)"));
+    assert.ok(comandos.includes("P_extremo_1_1_superior = (1, 1)"));
+    assert.ok(comandos.includes("P_extremo_1_2_inferior = (1, 1 + 2)"));
+    assert.ok(comandos.includes("P_extremo_1_2_superior = (2, 2 + 2)"));
+
+    // El hueco lleva un punto blanco debajo para tapar la curva.
+    assert.ok(comandos.includes("P_extremo_1_2_inferior_fondo = (1, 1 + 2)"));
+
+    const estilos = comandos.filter(comando => comando.startsWith("SetPointStyle("));
+
+    // Cuatro marcadores y el fondo del único hueco.
+    assert.equal(estilos.length, 5);
+    assert.ok(estilos.includes("SetPointStyle(P_extremo_1_2_inferior, 2)"));
+    assert.equal(estilos.filter(comando => comando.endsWith(", 0)")).length, 4);
+
+    // Todos los puntos usan el tamaño reducido.
+    assert.equal(
+        comandos.filter(comando => comando.startsWith("SetPointSize(")).length,
+        5
+    );
+    assert.ok(comandos.includes("SetPointSize(P_extremo_1_1_superior, 3)"));
+
+    // El fondo es blanco.
+    assert.ok(llamadas.some(llamada => llamada.metodo === "setColor"
+        && llamada.etiqueta === "P_extremo_1_2_inferior_fondo"
+        && llamada.color[0] === 255
+        && llamada.color[1] === 255
+        && llamada.color[2] === 255));
+
+    assert.ok(llamadas.some(llamada => llamada.metodo === "setFixed"
+        && llamada.etiqueta === "P_extremo_1_1_superior"
+        && llamada.fijo === true));
+
+    assert.ok(llamadas.some(llamada => llamada.metodo === "setLabelVisible"
+        && llamada.etiqueta === "P_extremo_1_1_superior"
+        && llamada.valor === false));
+});
+
+test("no marca una frontera donde la función es continua", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [
+                { expression: "x", lower: "0", upper: "2" },
+                { expression: "x", lower: "2", upper: "4", lowerClosed: false }
+            ]
+        }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    // Los extremos exteriores sí se marcan.
+    assert.ok(comandos.includes("P_extremo_1_1_inferior = (0, 0)"));
+    assert.ok(comandos.includes("P_extremo_1_2_superior = (4, 4)"));
+
+    // La frontera continua no lleva marcador.
+    assert.ok(!comandos.some(comando => comando.startsWith("P_extremo_1_1_superior")));
+    assert.ok(!comandos.some(comando => comando.startsWith("P_extremo_1_2_inferior")));
+});
+
+test("marca la frontera si los dos tramos la excluyen", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [
+                { expression: "x", lower: "0", upper: "2", upperClosed: false },
+                { expression: "x", lower: "2", upper: "4", lowerClosed: false }
+            ]
+        }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    // Aunque los valores coincidan, el punto no existe: se marca el hueco.
+    assert.ok(comandos.includes("P_extremo_1_1_superior = (2, 2)"));
+    assert.ok(comandos.includes("P_extremo_1_2_inferior = (2, 2)"));
+});
+
+test("una función normal no genera marcadores", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        { id: 1, type: "normal", expression: "x^2" }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    assert.ok(!comandos.some(comando => comando.startsWith("P_extremo_")));
+});
+
+test("no marca un extremo donde la expresión no está definida", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [
+                {
+                    expression: "1/x",
+                    lower: "0",
+                    upper: "1",
+                    lowerClosed: false
+                }
+            ]
+        }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    assert.ok(!comandos.some(comando => comando.startsWith("P_extremo_1_1_inferior")));
+    assert.ok(comandos.some(comando => comando.startsWith("P_extremo_1_1_superior")));
+});
+
+test("no marca los extremos infinitos", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [{ expression: "sqrt(x)", lower: "", upper: "4" }]
+        }
+    ]);
+
+    construirFunciones(api, modelos);
+
+    assert.ok(!comandos.some(comando => comando.startsWith("P_extremo_1_1_inferior")));
+    assert.ok(comandos.some(comando => comando.startsWith("P_extremo_1_1_superior")));
+});
+
+test("los marcadores dependen de los parámetros", () => {
+    const { api, comandos } = crearApiFalsa();
+
+    const modelo = crearFuncionATrozos([
+        { expresion: "a*x", inferior: "0", superior: "2" }
+    ]);
+
+    construirFunciones(api, [{ id: 1, modelo }]);
+
+    assert.ok(comandos.includes("P_extremo_1_1_inferior = (0, a * 0)"));
+    assert.ok(comandos.includes("P_extremo_1_1_superior = (2, a * 2)"));
+});
+
+test("si falla el estilo del marcador, el punto se conserva", () => {
+    const { api, comandos } = crearApiFalsa({
+        lanzar: comando => comando.startsWith("SetPointStyle(")
+    });
+
+    const { modelos } = crearModelos([
+        {
+            id: 1,
+            type: "piecewise",
+            pieces: [{ expression: "x", lower: "0", upper: "1" }]
+        }
+    ]);
+
+    const informe = construirFunciones(api, modelos);
+
+    assert.ok(comandos.includes("P_extremo_1_1_inferior = (0, 0)"));
+    assert.ok(informe.advertencias.some(advertencia => advertencia.tipo === "extremos"));
 });

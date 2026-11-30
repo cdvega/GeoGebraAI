@@ -131,3 +131,16 @@ test("un tramo que cubre toda la recta no tiene condición", () => {
     assert.equal(latexDeIntervalo(modelo.tramos[0].intervalo), null);
     assert.equal(textoLeyenda(modelo, 1), "f_1(x) = x^{2}");
 });
+
+test("convierte la raíz de índice n a LaTeX", () => {
+    assert.equal(latex("raiz(3, x)"), "\\sqrt[3]{x}");
+    assert.equal(latex("raiz(a, x)"), "\\sqrt[a]{x}");
+    assert.equal(latex("raiz(3, x^2 + 1)"), "\\sqrt[3]{x^{2} + 1}");
+});
+
+test("la leyenda de una raíz usa la llave del índice", () => {
+    assert.equal(
+        textoLeyenda(crearFuncionNormal("raiz(3, x)"), 1),
+        "f_1(x) = \\sqrt[3]{x}"
+    );
+});

@@ -32,6 +32,22 @@ const FUNCIONES_INVERSAS = Object.freeze(["asin", "acos", "atan"]);
 const GRADOS_SEMIRRECTA = 180;
 
 function convertirFuncion(nombre, argumentos, unidadAngular, posicion) {
+    if (nombre === "raiz") {
+        // raiz(n, x) se escribe como potencia racional: x ^ (1 / n).
+        return crearOperacion(
+            "^",
+            [
+                argumentos[1],
+                crearOperacion(
+                    "/",
+                    [crearNumero(1, "1", posicion), argumentos[0]],
+                    posicion
+                )
+            ],
+            posicion
+        );
+    }
+
     if (unidadAngular !== GRADOS) {
         return crearFuncion(nombre, argumentos, posicion);
     }

@@ -78,6 +78,9 @@ function componerFuncion(nodo) {
         case "abs":
             return `\\left|${componer(primero)}\\right|`;
 
+        case "raiz":
+            return `\\sqrt[${componer(primero)}]{${componer(segundo)}}`;
+
         case "exp":
             return `e^{${componer(primero)}}`;
 

@@ -6,6 +6,10 @@
  *   · log(x)     → logaritmo decimal
  *   · ln(x)      → logaritmo natural
  *   · log(b, x)  → logaritmo en base b (el primer argumento es la base)
+ *   · raiz(n, x) → raíz de índice n (el índice es el primer argumento)
+ *
+ * Los alias en castellano (sen, tg, arcsen, arccos, arctg) se resuelven al
+ * nombre canónico en el analizador sintáctico.
  *
  * Los ángulos se tratan en radianes. La unidad angular real del applet
  * de GeoGebra se comprobará en la etapa de integración; no se supone.
@@ -18,6 +22,8 @@
  *   · evaluar  → evaluación numérica de contraste. No decide propiedades
  *                matemáticas del análisis: eso corresponde a GeoGebra.
  */
+
+import { potenciaReal } from "./numeros.js";
 
 /**
  * Tolerancia para considerar que el coseno de un ángulo es cero.
@@ -33,6 +39,26 @@ export const CONSTANTES = Object.freeze({
 
 export function esConstante(nombre) {
     return Object.hasOwn(CONSTANTES, nombre);
+}
+
+/**
+ * Nombres alternativos de las funciones. El analizador los convierte al
+ * nombre canónico antes de crear el nodo, de modo que el resto del motor
+ * trabaja siempre con una única forma.
+ */
+export const ALIAS_FUNCIONES = Object.freeze({
+    sen: "sin",
+    tg: "tan",
+    arcsen: "asin",
+    arccos: "acos",
+    arctg: "atan",
+    "raíz": "raiz"
+});
+
+export function resolverFuncion(nombre) {
+    return Object.hasOwn(ALIAS_FUNCIONES, nombre)
+        ? ALIAS_FUNCIONES[nombre]
+        : nombre;
 }
 
 export const FUNCIONES = Object.freeze({
@@ -188,6 +214,33 @@ export const FUNCIONES = Object.freeze({
             }
 
             return Math.log(valor) / Math.log(base);
+        }
+    },
+
+    raiz: {
+        aridad: [2],
+        descripcion: "Raíz de índice n: raiz(n, x)",
+        reglas: [
+            {
+                tipo: "indice",
+                condicion: "distinto-de-cero",
+                argumento: 0,
+                mensaje: "El índice de una raíz no puede ser cero."
+            }
+        ],
+        evaluar: ([indice, radicando]) => {
+            if (!Number.isFinite(indice) || indice === 0
+                || !Number.isFinite(radicando)) {
+                return undefined;
+            }
+
+            // Índice par o no entero: la raíz real exige un radicando no negativo.
+            if (radicando < 0
+                && (!Number.isInteger(indice) || Math.abs(indice) % 2 === 0)) {
+                return undefined;
+            }
+
+            return potenciaReal(radicando, 1 / indice);
         }
     }
 });

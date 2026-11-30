@@ -92,3 +92,25 @@ test("aproxima fracciones sencillas y rechaza irracionales", () => {
     assert.equal(aproximarRacional(Math.PI), null);
     assert.equal(aproximarRacional(Infinity), null);
 });
+
+test("evalúa los alias en castellano", () => {
+    aproximadamente(evaluar("sen(pi/2)"), 1);
+    aproximadamente(evaluar("arctg(1)"), Math.PI / 4);
+    aproximadamente(evaluar("arccos(0)"), Math.PI / 2);
+    aproximadamente(evaluar("arcsen(1)"), Math.PI / 2);
+    aproximadamente(evaluar("tg(0)"), 0);
+});
+
+test("evalúa raíces de cualquier índice", () => {
+    aproximadamente(evaluar("raiz(3, 8)"), 2);
+    aproximadamente(evaluar("raiz(2, 16)"), 4);
+    aproximadamente(evaluar("raiz(4, 81)"), 3);
+    aproximadamente(evaluar("raiz(3, -8)"), -2);
+    aproximadamente(evaluar("raiz(-3, -8)"), -0.5);
+    aproximadamente(evaluar("raiz(a, 8)", { a: 3 }), 2);
+    aproximadamente(evaluar("raíz(3, 8)"), 2);
+
+    assert.equal(evaluar("raiz(2, -4)"), undefined);
+    assert.equal(evaluar("raiz(0, 8)"), undefined);
+    assert.equal(evaluar("raiz(1.5, -4)"), undefined);
+});

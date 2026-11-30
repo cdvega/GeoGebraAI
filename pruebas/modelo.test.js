@@ -7,6 +7,7 @@ import {
     ErrorExpresion,
     evaluarFuncion,
     interpretarLimite,
+    textoDeAST,
     TIPOS_ERROR
 } from "../app/src/matematicas/index.js";
 
@@ -133,17 +134,27 @@ test("conserva las restricciones de cada tramo con su número de tramo", () => {
     assert.equal(funcion.dominio.restricciones[0].texto, "x - 1");
 });
 
-test("avisa de solapamientos, huecos y fronteras compartidas", () => {
-    const solapados = crearFuncionATrozos([
+test("rechaza tramos solapados", () => {
+    const error = errorDe(() => crearFuncionATrozos([
         { expresion: "x", inferior: "0", superior: "2" },
         { expresion: "x + 1", inferior: "1", superior: "3" }
-    ]);
+    ]));
 
-    assert.deepEqual(
-        solapados.advertencias.map(advertencia => advertencia.tipo),
-        ["tramos-solapados"]
-    );
+    assert.equal(error.tipo, TIPOS_ERROR.INTERVALO);
+    assert.match(error.message, /se solapan/);
+});
 
+test("rechaza una frontera incluida en dos tramos", () => {
+    const error = errorDe(() => crearFuncionATrozos([
+        { expresion: "x", inferior: "0", superior: "1" },
+        { expresion: "x + 100", inferior: "1", superior: "2" }
+    ]));
+
+    assert.equal(error.tipo, TIPOS_ERROR.INTERVALO);
+    assert.match(error.message, /solo puede pertenecer a uno/);
+});
+
+test("avisa de los huecos entre tramos", () => {
     const conHueco = crearFuncionATrozos([
         { expresion: "x", inferior: "0", superior: "1" },
         { expresion: "x + 1", inferior: "2", superior: "3" }
@@ -153,19 +164,22 @@ test("avisa de solapamientos, huecos y fronteras compartidas", () => {
         conHueco.advertencias.map(advertencia => advertencia.tipo),
         ["hueco-entre-tramos"]
     );
+});
 
-    const compartida = crearFuncionATrozos([
+test("acepta una frontera incluida solo en un tramo", () => {
+    const funcion = crearFuncionATrozos([
         { expresion: "x", inferior: "0", superior: "1" },
-        { expresion: "x + 100", inferior: "1", superior: "2" }
+        {
+            expresion: "x + 100",
+            inferior: "1",
+            superior: "2",
+            inferiorIncluido: false
+        }
     ]);
 
-    assert.deepEqual(
-        compartida.advertencias.map(advertencia => advertencia.tipo),
-        ["frontera-compartida"]
-    );
-
-    // En una frontera compartida se usa el primer tramo declarado.
-    assert.equal(evaluarFuncion(compartida, 1), 1);
+    assert.deepEqual(funcion.advertencias, []);
+    assert.equal(evaluarFuncion(funcion, 1), 1);
+    assert.equal(evaluarFuncion(funcion, 1.5), 101.5);
 });
 
 test("propaga las advertencias de las expresiones de cada tramo", () => {
@@ -187,7 +201,7 @@ test("rechaza intervalos vacíos o invertidos", () => {
 
     assert.equal(
         errorDe(() => crearFuncionATrozos([
-            { expresion: "x", inferior: "+∞", superior: "" }
+            { expresion: "x", inferior: "2", superior: "2" }
         ])).tipo,
         TIPOS_ERROR.INTERVALO
     );
@@ -195,6 +209,22 @@ test("rechaza intervalos vacíos o invertidos", () => {
     assert.equal(
         errorDe(() => crearFuncionATrozos([])).tipo,
         TIPOS_ERROR.INTERVALO
+    );
+});
+
+test("rechaza +∞ abajo y −∞ arriba", () => {
+    assert.equal(
+        errorDe(() => crearFuncionATrozos([
+            { expresion: "x", inferior: "+∞", superior: "" }
+        ])).tipo,
+        TIPOS_ERROR.LIMITE
+    );
+
+    assert.equal(
+        errorDe(() => crearFuncionATrozos([
+            { expresion: "x", inferior: "", superior: "−∞" }
+        ])).tipo,
+        TIPOS_ERROR.LIMITE
     );
 });
 
@@ -231,13 +261,40 @@ test("rechaza límites que no son constantes", () => {
 });
 
 test("interpretarLimite acepta las formas habituales de infinito", () => {
-    assert.equal(interpretarLimite("+∞", "inferior").valor, Infinity);
     assert.equal(interpretarLimite("∞", "superior").valor, Infinity);
-    assert.equal(interpretarLimite("−∞", "superior").valor, -Infinity);
+    assert.equal(interpretarLimite("+inf", "superior").valor, Infinity);
     assert.equal(interpretarLimite("-∞", "inferior").valor, -Infinity);
-    assert.equal(interpretarLimite("-inf", "superior").valor, -Infinity);
+    assert.equal(interpretarLimite("−∞", "inferior").valor, -Infinity);
+    assert.equal(interpretarLimite("-inf", "inferior").valor, -Infinity);
     assert.equal(interpretarLimite("", "inferior").valor, -Infinity);
     assert.equal(interpretarLimite("", "superior").valor, Infinity);
     assert.equal(interpretarLimite("  -2  ", "inferior").valor, -2);
     aproximadamente(interpretarLimite("pi/2", "superior").valor, Math.PI / 2);
+});
+
+test("rechaza +∞ como límite inferior y −∞ como límite superior", () => {
+    const inferior = errorDe(() => interpretarLimite("+∞", "inferior"));
+
+    assert.equal(inferior.tipo, TIPOS_ERROR.LIMITE);
+    assert.ok(inferior.message.includes("inferior"));
+    assert.ok(inferior.message.includes("+∞"));
+
+    const superior = errorDe(() => interpretarLimite("−∞", "superior"));
+
+    assert.equal(superior.tipo, TIPOS_ERROR.LIMITE);
+    assert.ok(superior.message.includes("superior"));
+    assert.ok(superior.message.includes("−∞"));
+});
+
+test("los límites finitos conservan su AST", () => {
+    const modelo = crearFuncionATrozos([
+        { expresion: "x^2", inferior: "pi/2", superior: "2" }
+    ]);
+
+    const { inferior, superior } = modelo.tramos[0].intervalo;
+
+    assert.ok(inferior.ast);
+    assert.equal(textoDeAST(inferior.ast), "pi / 2");
+    assert.equal(superior.ast.texto, "2");
+    assert.equal(interpretarLimite("", "inferior").ast, null);
 });

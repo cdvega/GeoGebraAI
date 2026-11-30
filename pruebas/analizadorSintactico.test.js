@@ -136,10 +136,10 @@ test("rechaza números mal formados", () => {
 });
 
 test("rechaza funciones desconocidas", () => {
-    const error = errorDe("sen(x)");
+    const error = errorDe("seno(x)");
 
     assert.equal(error.tipo, TIPOS_ERROR.FUNCION_DESCONOCIDA);
-    assert.match(error.message, /sen/);
+    assert.match(error.message, /seno/);
 });
 
 test("rechaza un número incorrecto de argumentos", () => {
@@ -155,4 +155,35 @@ test("rechaza el símbolo de infinito dentro de una expresión", () => {
 test("rechaza tokens sobrantes", () => {
     assert.equal(errorDe("2 3").tipo, TIPOS_ERROR.SINTACTICO);
     assert.equal(errorDe("x, y").tipo, TIPOS_ERROR.SINTACTICO);
+});
+
+test("admite los nombres de funciones en castellano", () => {
+    assert.equal(interpretarExpresion("sen(x)").nombre, "sin");
+    assert.equal(interpretarExpresion("tg(x)").nombre, "tan");
+    assert.equal(interpretarExpresion("arcsen(x)").nombre, "asin");
+    assert.equal(interpretarExpresion("arccos(x)").nombre, "acos");
+    assert.equal(interpretarExpresion("arctg(x)").nombre, "atan");
+    assert.equal(interpretarExpresion("raíz(3, x)").nombre, "raiz");
+});
+
+test("los alias producen el nombre canónico", () => {
+    assert.equal(texto("sen(2x)"), "sin(2 * x)");
+    assert.equal(texto("arcsen(x)"), "asin(x)");
+});
+
+test("un alias sin paréntesis sigue necesitando argumentos", () => {
+    assert.equal(errorDe("sen").tipo, TIPOS_ERROR.ARGUMENTOS);
+});
+
+test("interpreta raíces de cualquier índice", () => {
+    const raiz = interpretarExpresion("raiz(3, x)");
+
+    assert.equal(raiz.tipo, "funcion");
+    assert.equal(raiz.nombre, "raiz");
+    assert.equal(raiz.argumentos.length, 2);
+    assert.equal(texto("raiz(3, 8)"), "raiz(3, 8)");
+});
+
+test("rechaza una raíz con un solo argumento", () => {
+    assert.equal(errorDe("raiz(3)").tipo, TIPOS_ERROR.ARGUMENTOS);
 });

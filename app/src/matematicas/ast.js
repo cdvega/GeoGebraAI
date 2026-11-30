@@ -39,6 +39,38 @@ export function crearFuncion(nombre, argumentos, posicion = null) {
 }
 
 /**
+ * Devuelve un AST con las apariciones de un símbolo sustituidas por otro
+ * árbol. Se usa para evaluar una expresión en un extremo concreto dentro del
+ * propio GeoGebra, de modo que los marcadores dependan de los parámetros.
+ */
+export function sustituirSimbolo(nodo, nombre, reemplazo) {
+    switch (nodo.tipo) {
+        case "numero":
+            return nodo;
+
+        case "simbolo":
+            return nodo.nombre === nombre ? reemplazo : nodo;
+
+        case "operacion":
+            return crearOperacion(
+                nodo.operador,
+                nodo.operandos.map(hijo => sustituirSimbolo(hijo, nombre, reemplazo)),
+                nodo.posicion
+            );
+
+        case "funcion":
+            return crearFuncion(
+                nodo.nombre,
+                nodo.argumentos.map(hijo => sustituirSimbolo(hijo, nombre, reemplazo)),
+                nodo.posicion
+            );
+
+        default:
+            throw new Error(`No se puede sustituir en un nodo de tipo «${nodo.tipo}».`);
+    }
+}
+
+/**
  * Nombres de símbolo que aparecen en la expresión, sin repeticiones y en
  * orden de primera aparición. Incluye la variable y las constantes; quien
  * necesite separarlas debe filtrar.

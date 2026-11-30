@@ -25,7 +25,8 @@
 
 import { FUNCIONES, TOLERANCIA_COSENO } from "./catalogo.js";
 import { esConstanteAST, textoDeAST } from "./ast.js";
-import { aproximarRacional, evaluarAST } from "./evaluador.js";
+import { aproximarRacional } from "./numeros.js";
+import { evaluarAST } from "./evaluador.js";
 
 function cumpleCondicion(condicion, valor) {
     if (valor === undefined || Number.isNaN(valor)) {
@@ -120,6 +121,38 @@ function reglaDePotencia(exponente) {
     };
 }
 
+/**
+ * Restricción del radicando de raiz(n, x):
+ *
+ *   · índice entero impar → raíz real en todo ℝ, sin restricción;
+ *   · índice par o no entero → radicando no negativo;
+ *   · índice constante 0 → la regla del índice ya lo marca como imposible;
+ *   · índice no constante → no se puede decidir estructuralmente.
+ */
+function reglaDeRaiz(nodo) {
+    const indice = nodo.argumentos[0];
+
+    if (!esConstanteAST(indice)) {
+        return null;
+    }
+
+    const valor = evaluarAST(indice, {});
+
+    if (valor === undefined || !Number.isFinite(valor) || valor === 0) {
+        return null;
+    }
+
+    if (Number.isInteger(valor) && Math.abs(valor) % 2 === 1) {
+        return null;
+    }
+
+    return {
+        tipo: "radicando",
+        condicion: "mayor-o-igual-que-cero",
+        mensaje: "La raíz de índice par o no entero exige un radicando no negativo."
+    };
+}
+
 function recolectar(nodo, restricciones) {
     if (nodo.tipo === "operacion") {
         if (nodo.operandos.length === 2 && nodo.operador === "/") {
@@ -144,6 +177,17 @@ function recolectar(nodo, restricciones) {
     }
 
     if (nodo.tipo === "funcion") {
+        if (nodo.nombre === "raiz") {
+            const regla = reglaDeRaiz(nodo);
+
+            if (regla !== null) {
+                registrar(restricciones, {
+                    ...regla,
+                    subexpresion: nodo.argumentos[1]
+                });
+            }
+        }
+
         const definicion = FUNCIONES[nodo.nombre];
 
         (definicion ? definicion.reglas : []).forEach(regla => {

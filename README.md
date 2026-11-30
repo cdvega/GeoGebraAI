@@ -130,7 +130,7 @@ Motor matemático de Descartes. Se describe en el apartado 4.3.
 
 Construye la representación de las funciones configuradas: mide la unidad angular del applet, crea los deslizadores de los parámetros y define una función de GeoGebra por cada una (`f_1`, `f_2`, ...).
 
-El applet se configura para mostrar **solo la vista gráfica** (`perspective: "G"`, el mismo valor que el comando `SetPerspective`). Cada función se colorea con la paleta y se etiqueta junto a la curva con su nombre, `f_1(x)`. Los deslizadores se hacen visibles explícitamente en la vista gráfica porque no hay panel de álgebra.
+El applet se configura para mostrar **solo la vista gráfica** (`perspective: "G"`, el mismo valor que el comando `SetPerspective`). Cada función se colorea con la paleta y se etiqueta junto a la curva con su nombre, `f_1(x)`. Los deslizadores se hacen visibles explícitamente en la vista gráfica porque no hay panel de álgebra. La escala de la vista no se modifica: se mantiene la relación 1:1 entre los ejes para no deformar las gráficas. Los extremos finitos de cada tramo se marcan con un punto relleno o un círculo hueco según estén incluidos o no.
 
 **geogebra/**
 
@@ -142,6 +142,8 @@ Puente con la API oficial de GeoGebra:
 - `latex.js`: conversión del AST a LaTeX para la leyenda, con la forma simbólica de cada expresión (parámetros incluidos). Las funciones a trozos se escriben con llaves mediante `\begin{cases}`, una fila por tramo.
 - `leyenda.js`: leyenda de la esquina superior izquierda con el nombre, la forma simbólica y el color de cada función, anclada con `Corner(1, 4)` y sin sustituir los valores de los parámetros. La separación entre entradas tiene en cuenta las filas que ocupa cada una; si el renderizador rechazara las llaves, se reintenta con la forma en línea.
 - `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial.
+- `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
+- Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
 
 La conversión angular es necesaria porque la API no ofrece un método documentado para fijar la unidad. Si el applet está en grados, `sin(x)` se traduce como `sin(x * 180 / pi)`, que produce la misma gráfica que en radianes. Si la sonda no se puede leer, no se representa nada y se muestra un aviso, en lugar de dibujar en unidades equivocadas.
 
@@ -181,8 +183,8 @@ Es JavaScript puro: no depende de GeoGebra ni del DOM, y puede ejecutarse tanto 
 - Las restricciones de dominio guardan la subexpresión original, su texto y su posición: denominador distinto de cero, radicando no negativo, argumento de logaritmo positivo, arcos entre -1 y 1, coseno distinto de cero y potencias de exponente no entero.
 - Las restricciones constantes que se cumplen siempre se descartan; las que no se cumplen nunca se marcan como imposibles (`sqrt(-1)`, `1/0`, `tan(pi/2)`).
 - Los parámetros son los símbolos distintos de `x` y de las constantes `pi` y `e`. Cada uno lleva `valor`, `minimo`, `maximo` y `paso`, listos para crear un deslizador.
-- Las funciones a trozos guardan sus intervalos declarados y avisan de solapamientos, huecos y fronteras compartidas, sin corregirlos en silencio.
-- La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
+- Las funciones a trozos guardan sus intervalos declarados. Los solapamientos y las fronteras incluidas en dos tramos son errores; los huecos se avisan. El límite inferior de un tramo no puede ser +∞ ni el superior −∞.
+- La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Se admiten alias en castellano (`sen`, `tg`, `arcsen`, `arccos`, `arctg`), que se convierten al nombre canónico, y raíces de cualquier índice con `raiz(n, x)`, con el índice primero (`raiz(3, 8) = 2`); un índice entero impar admite radicandos negativos. Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
 - `evaluarAST()` y `evaluarFuncion()` son herramientas de contraste: comprueban la fidelidad del modelo y las indefiniciones, pero no deciden propiedades matemáticas del análisis.
 
 **Estado actual.** Las etapas 1 y 2 están implementadas y probadas: sintaxis, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, y representación en GeoGebra con deslizadores. El dominio resuelto, los límites y la clasificación de discontinuidades se delegarán en el CAS de GeoGebra.

@@ -7,7 +7,8 @@
  *   2. Crea los deslizadores de los parámetros.
  *   3. Crea una función de GeoGebra por cada modelo: f_1, f_2, ...
  *   4. La colorea y la etiqueta junto a la gráfica como f_1(x).
- *   5. Añade la leyenda de la esquina superior izquierda con el nombre, la
+ *   5. Marca los extremos de los tramos como punto relleno o círculo hueco.
+ *   6. Añade la leyenda de la esquina superior izquierda con el nombre, la
  *      forma simbólica (con parámetros) y el color de cada función.
  *
  * Los modelos ya vienen validados: aquí no se interpreta sintaxis nueva, solo
@@ -16,6 +17,7 @@
 
 import { colorear, ejecutar, mostrarNombre } from "./geogebra/comandos.js";
 import { crearDeslizadores } from "./geogebra/deslizadores.js";
+import { crearExtremos } from "./geogebra/extremos.js";
 import { colorFuncion, crearLeyenda } from "./geogebra/leyenda.js";
 import { textoFuncion } from "./geogebra/textoGeoGebra.js";
 import { detectarUnidadAngular } from "./geogebra/unidadAngular.js";
@@ -26,6 +28,19 @@ function parametrosDe(modelo) {
     }
 
     return modelo.tramos.flatMap(tramo => tramo.expresion.parametros);
+}
+
+/**
+ * Recoge las advertencias del modelo (huecos entre tramos, restricciones
+ * imposibles...) y las asocia a su número de función.
+ */
+function advertenciasDeModelos(funciones) {
+    return funciones.flatMap(({ id, modelo }) => modelo.advertencias.map(
+        advertencia => ({
+            ...advertencia,
+            mensaje: `Función ${id}: ${advertencia.mensaje}`
+        })
+    ));
 }
 
 /**
@@ -44,7 +59,10 @@ export function construirFunciones(api, funciones) {
     const parametros = funciones.flatMap(({ modelo }) => parametrosDe(modelo));
     const deslizadores = crearDeslizadores(api, parametros);
 
-    const advertencias = [...deslizadores.advertencias];
+    const advertencias = [
+        ...advertenciasDeModelos(funciones),
+        ...deslizadores.advertencias
+    ];
 
     const etiquetas = funciones.map(({ id, modelo }, indice) => {
         const etiqueta = `f_${id}`;
@@ -61,6 +79,9 @@ export function construirFunciones(api, funciones) {
         return etiqueta;
     });
 
+    const extremos = crearExtremos(api, funciones, { unidadAngular });
+    advertencias.push(...extremos.advertencias);
+
     const leyenda = crearLeyenda(api, funciones);
     advertencias.push(...leyenda.advertencias);
 
@@ -68,6 +89,7 @@ export function construirFunciones(api, funciones) {
         unidadAngular,
         etiquetas,
         parametros: deslizadores.nombres,
+        extremos: extremos.etiquetas,
         leyenda: leyenda.etiquetas,
         advertencias
     };

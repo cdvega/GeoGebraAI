@@ -16,7 +16,7 @@
  * multiplicación implícita (2x, 2(x + 1), (x + 1)(x - 1), 2sin(x)).
  */
 
-import { FUNCIONES, esConstante } from "./catalogo.js";
+import { FUNCIONES, esConstante, resolverFuncion } from "./catalogo.js";
 import {
     crearFuncion,
     crearNumero,
@@ -51,7 +51,8 @@ function esDigito(caracter) {
 }
 
 function esLetra(caracter) {
-    return caracter !== undefined && (/[A-Za-z]/.test(caracter) || caracter === "π");
+    return caracter !== undefined
+        && (/[A-Za-záéíóúüñÁÉÍÓÚÜÑ]/.test(caracter) || caracter === "π");
 }
 
 function esParteIdentificador(caracter) {
@@ -334,9 +335,9 @@ function analizarPotencia(estado) {
     return crearOperacion("^", [base, analizarUnario(estado)], token.posicion);
 }
 
-function analizarLlamadaFuncion(estado, token) {
+function analizarLlamadaFuncion(estado, token, nombreCanonico) {
     const nombre = token.valor;
-    const definicion = FUNCIONES[nombre];
+    const definicion = FUNCIONES[nombreCanonico];
     const apertura = actual(estado);
 
     avanzar(estado); // consume "("
@@ -373,16 +374,17 @@ function analizarLlamadaFuncion(estado, token) {
         );
     }
 
-    return crearFuncion(nombre, argumentos, token.posicion);
+    return crearFuncion(nombreCanonico, argumentos, token.posicion);
 }
 
 function analizarIdentificador(estado, token) {
     const nombre = token.valor;
+    const canonico = resolverFuncion(nombre);
     const seguidoDeParentesis = actual(estado).tipo === TIPOS_TOKEN.PARENTESIS_IZQUIERDO;
-    const esFuncionConocida = Object.hasOwn(FUNCIONES, nombre);
+    const esFuncionConocida = Object.hasOwn(FUNCIONES, canonico);
 
     if (esFuncionConocida && seguidoDeParentesis) {
-        return analizarLlamadaFuncion(estado, token);
+        return analizarLlamadaFuncion(estado, token, canonico);
     }
 
     if (esFuncionConocida) {

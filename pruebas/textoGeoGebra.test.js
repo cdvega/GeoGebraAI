@@ -151,3 +151,10 @@ test("aplica la conversión angular dentro de los tramos", () => {
         "If(0 <= x <= pi, sin(x * 180 / pi))"
     );
 });
+
+test("traduce la raíz de índice n como potencia racional", () => {
+    assert.equal(texto("raiz(3, x)"), "x ^ (1 / 3)");
+    assert.equal(texto("raiz(a, x)"), "x ^ (1 / a)");
+    assert.equal(texto("raiz(3, x + 1)"), "(x + 1) ^ (1 / 3)");
+    assert.equal(texto("sqrt(x)"), "sqrt(x)");
+});

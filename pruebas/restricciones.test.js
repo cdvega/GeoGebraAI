@@ -120,3 +120,33 @@ test("expone las restricciones imposibles como advertencias", () => {
 
     assert.equal(analizarExpresion("sqrt(x)").advertencias.length, 0);
 });
+
+test("las raíces de índice par restringen el radicando", () => {
+    assert.deepEqual(
+        resumen("raiz(2, x)"),
+        [["radicando", "mayor-o-igual-que-cero", "x"]]
+    );
+
+    assert.deepEqual(restriccionesDe("raiz(4, x)").map(r => r.tipo), ["radicando"]);
+    assert.deepEqual(restriccionesDe("raiz(1.5, x)").map(r => r.tipo), ["radicando"]);
+});
+
+test("las raíces de índice impar no restringen el radicando", () => {
+    assert.deepEqual(restriccionesDe("raiz(3, x)"), []);
+    assert.deepEqual(restriccionesDe("raiz(-3, x)"), []);
+});
+
+test("el índice de una raíz no puede ser cero", () => {
+    const restricciones = restriccionesDe("raiz(0, x)");
+
+    assert.equal(restricciones.length, 1);
+    assert.equal(restricciones[0].tipo, "indice");
+    assert.equal(restricciones[0].imposible, true);
+});
+
+test("registra la condición de índice no nulo con índice variable", () => {
+    assert.deepEqual(
+        restriccionesDe("raiz(a, x)").map(r => [r.tipo, r.texto]),
+        [["indice", "a"]]
+    );
+});

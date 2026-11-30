@@ -40,9 +40,9 @@ const ALTURA_FILA = 26;
 const UNIDAD_POR_DEFECTO = 0.02;
 
 const PUNTOS_TEMPORALES = Object.freeze([
-    "d_corner_1",
-    "d_corner_3",
-    "d_corner_5"
+    "P_corner_1",
+    "P_corner_3",
+    "P_corner_5"
 ]);
 
 export function colorFuncion(indice) {
@@ -58,17 +58,17 @@ function redondear(valor) {
 }
 
 function medirUnidades(api) {
-    ejecutar(api, "d_corner_1 = Corner(1, 1)", "leyenda");
-    ejecutar(api, "d_corner_3 = Corner(1, 3)", "leyenda");
-    ejecutar(api, "d_corner_5 = Corner(1, 5)", "leyenda");
+    ejecutar(api, "P_corner_1 = Corner(1, 1)", "leyenda");
+    ejecutar(api, "P_corner_3 = Corner(1, 3)", "leyenda");
+    ejecutar(api, "P_corner_5 = Corner(1, 5)", "leyenda");
 
     try {
-        const xMinimo = api.getXcoord("d_corner_1");
-        const yMinimo = api.getYcoord("d_corner_1");
-        const xMaximo = api.getXcoord("d_corner_3");
-        const yMaximo = api.getYcoord("d_corner_3");
-        const anchoPixeles = api.getXcoord("d_corner_5");
-        const altoPixeles = api.getYcoord("d_corner_5");
+        const xMinimo = api.getXcoord("P_corner_1");
+        const yMinimo = api.getYcoord("P_corner_1");
+        const xMaximo = api.getXcoord("P_corner_3");
+        const yMaximo = api.getYcoord("P_corner_3");
+        const anchoPixeles = api.getXcoord("P_corner_5");
+        const altoPixeles = api.getYcoord("P_corner_5");
 
         const unidadX = (xMaximo - xMinimo) / anchoPixeles;
         const unidadY = (yMaximo - yMinimo) / altoPixeles;
@@ -89,7 +89,7 @@ function medirUnidades(api) {
 function intentarTexto(api, contenido, datos) {
     const { desplazamientoX, desplazamientoY, contexto } = datos;
 
-    const ancla = `d_esquina + (${formatearNumero(redondear(desplazamientoX))}, ${formatearNumero(redondear(-desplazamientoY))})`;
+    const ancla = `P_esquina + (${formatearNumero(redondear(desplazamientoX))}, ${formatearNumero(redondear(-desplazamientoY))})`;
 
     // Alineación (1, -1): el punto es la esquina superior izquierda del
     // texto, que crece hacia la derecha y hacia abajo. Así la primera línea
@@ -142,7 +142,7 @@ export function crearLeyenda(api, funciones) {
     const advertencias = [];
 
     try {
-        ejecutar(api, "d_esquina = Corner(1, 4)", "leyenda");
+        ejecutar(api, "P_esquina = Corner(1, 4)", "leyenda");
     } catch (error) {
         return {
             etiquetas,

@@ -225,15 +225,6 @@ function renderPiece(func, piece, index) {
                             data-piece="${index}">
                             −∞
                         </button>
-
-                        <button type="button"
-                            class="infinity-button"
-                            data-infinity="+∞"
-                            data-field="lower"
-                            data-function="${func.id}"
-                            data-piece="${index}">
-                            +∞
-                        </button>
                     </div>
 
                     <label class="endpoint-option">
@@ -263,15 +254,6 @@ function renderPiece(func, piece, index) {
                             placeholder="Ejemplo: 2"
                             value="${escapeHTML(piece.upper)}"
                         >
-
-                        <button type="button"
-                            class="infinity-button"
-                            data-infinity="-∞"
-                            data-field="upper"
-                            data-function="${func.id}"
-                            data-piece="${index}">
-                            −∞
-                        </button>
 
                         <button type="button"
                             class="infinity-button"
@@ -643,6 +625,10 @@ function initializeGeoGebra() {
         showMenuBar: true,
         showResetIcon: true,
         enableRightClick: true,
+
+        // La aplicación comprueba cada comando y muestra sus propios mensajes:
+        // los diálogos modales de GeoGebra solo bloquearían la interfaz.
+        errorDialogsActive: false,
         language: "es",
 
         // Solo la vista gráfica. Los valores de este parámetro son los del
