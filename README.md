@@ -64,6 +64,7 @@ GeoGebraAI/
 │       ├── escena.js
 │       ├── escenaFunciones.js  representación de las funciones
 │       ├── matematicas/        motor matemático (sin GeoGebra)
+│       ├── analisis/           consultas de análisis delegadas en el CAS
 │       └── geogebra/           puente con la API de GeoGebra
 │
 ├── pruebas/                    pruebas del motor (no se despliegan)
@@ -84,6 +85,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga la biblioteca oficial `deployggb.js`.
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
+- Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis.
 
 **app.js**
 
@@ -98,6 +100,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Controla la presentación visual de la aplicación.
 - Define las dimensiones y distribución de los elementos.
 - Gestiona el espacio ocupado por GeoGebra.
+- Distribuye la vista gráfica en dos columnas (applet y panel de análisis) y las apila en pantallas estrechas.
 
 ### 4.2. Carpeta app/src/
 
@@ -143,9 +146,20 @@ Puente con la API oficial de GeoGebra:
 - `leyenda.js`: leyenda de la esquina superior izquierda con el nombre, la forma simbólica y el color de cada función, anclada con `Corner(1, 4)` y sin sustituir los valores de los parámetros. La separación entre entradas tiene en cuenta las filas que ocupa cada una; si el renderizador rechazara las llaves, se reintenta con la forma en línea.
 - `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial.
 - `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
+- `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar.
 - Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
 
 La conversión angular es necesaria porque la API no ofrece un método documentado para fijar la unidad. Si el applet está en grados, `sin(x)` se traduce como `sin(x * 180 / pi)`, que produce la misma gráfica que en radianes. Si la sonda no se puede leer, no se representa nada y se muestra un aviso, en lugar de dibujar en unidades equivocadas.
+
+**analisis/**
+
+Contiene las consultas de análisis delegadas en GeoGebra:
+
+- `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo.
+- `dominio.js`: decide qué preguntar y en qué orden (una sola consulta con todas las inclusiones unidas por `∧`, más una consulta por cada exclusión), normaliza el conjunto devuelto y produce el informe del dominio.
+- `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
+
+No calcula nada por su cuenta: la resolución corresponde al CAS.
 
 ### 4.3. Carpeta app/src/matematicas/
 
@@ -184,7 +198,7 @@ Es JavaScript puro: no depende de GeoGebra ni del DOM, y puede ejecutarse tanto 
 - Las restricciones constantes que se cumplen siempre se descartan; las que no se cumplen nunca se marcan como imposibles (`sqrt(-1)`, `1/0`, `tan(pi/2)`).
 - Los parámetros son los símbolos distintos de `x` y de las constantes `pi` y `e`. Cada uno lleva `valor`, `minimo`, `maximo` y `paso`, listos para crear un deslizador.
 - Las funciones a trozos guardan sus intervalos declarados. Los solapamientos y las fronteras incluidas en dos tramos son errores; los huecos se avisan. El límite inferior de un tramo no puede ser +∞ ni el superior −∞.
-- La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Se admiten alias en castellano (`sen`, `tg`, `arcsen`, `arccos`, `arctg`), que se convierten al nombre canónico, y raíces de cualquier índice con `raiz(n, x)`, con el índice primero (`raiz(3, 8) = 2`); un índice entero impar admite radicandos negativos. Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
+- La semántica de las funciones es la de GeoGebra: `log(x)` decimal, `ln(x)` natural y `log(b, x)` en base `b`. Se admiten alias en castellano (`sen`, `tg`, `arcsen`, `arccos`, `arctg`), que se convierten al nombre canónico, y raíces de cualquier índice con `raiz(n, x)`, con el índice primero (`raiz(3, 8) = 2`); un índice entero impar admite radicandos negativos. `raiz(x)` es la raíz cuadrada y el analizador la normaliza a `sqrt(x)`, de modo que todo el motor trabaja con una única forma; la grafía `raíz`, con tilde, se admite en ambas variantes (`raíz(x)` y `raíz(n, x)`). Los ángulos se tratan en radianes; la unidad angular del applet se comprobará en la integración.
 - `evaluarAST()` y `evaluarFuncion()` son herramientas de contraste: comprueban la fidelidad del modelo y las indefiniciones, pero no deciden propiedades matemáticas del análisis.
 
 **Estado actual.** Las etapas 1 y 2 están implementadas y probadas: sintaxis, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, y representación en GeoGebra con deslizadores. El dominio resuelto, los límites y la clasificación de discontinuidades se delegarán en el CAS de GeoGebra. El plan de esa etapa está en el apartado 13.
@@ -259,6 +273,7 @@ Al representar funciones, el recorrido es:
 4. Se crean los deslizadores de los parámetros.
 5. Se define una función de GeoGebra por cada modelo: `f_1(x) = ...`, `f_2(x) = ...`.
 6. GeoGebra dibuja las funciones.
+7. `app.js` pide al CAS el dominio de la primera función (`Solve`) y lo muestra en el panel lateral de la vista gráfica, junto a la representación; un fallo del CAS deja el dominio sin datos y no afecta al dibujo.
 
 El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El análisis (dominio resuelto, límites, discontinuidades...) se incorporará en la etapa siguiente, delegado en el CAS de GeoGebra.
 
@@ -343,10 +358,20 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `evalCommandGetLabels()` devuelve las etiquetas de los objetos creados separadas por comas. | `ejecutarConEtiquetas()` las normaliza a un array. |
 | No existe un método documentado para fijar la unidad angular. | Se mide con una sonda `sin(1)` antes de dibujar (`unidadAngular.js`). |
 | Los comandos van siempre en **inglés**, aunque la interfaz esté en español. | — |
+| `evalCommandCAS` devuelve `"?"` si la vista CAS no existe (perspectiva `"G"`). | Hay que encender la vista antes de consultar. |
+| `api.setPerspective("C")` enciende la vista CAS y su motor. El comando `SetPerspective(...)` ejecutado con `evalCommand` **no** funciona: devuelve `false` y no cambia nada. | El encendido se hace con el método de la API (`cas.js`). |
+| Tras volver a `"G"`, el CAS sigue respondiendo. | Se enciende una sola vez, al cargar el applet, y luego se trabaja con la sola vista gráfica. |
+| `Solve(<condición>, x)` en el CAS devuelve un conjunto entre llaves con las condiciones separadas por comas, que representa una unión: `{x < 1, x > 1}`. | Ese conjunto es el formato de entrada del dominio resuelto. |
+| Las inecuaciones periódicas se resuelven dentro de un periodo: `Solve(cos(x) ≠ 0, x)` → `{π / 2 > x, π / 2 < x < 3π / 2, x > 3π / 2}`. | Para `tan(x)` hace falta un tratamiento aparte; el resultado no sirve tal cual como dominio. |
+| No existe el comando `Domain`. | El dominio se obtiene con `Solve`. |
+| Los comandos respaldados por el CAS (`Solve`, `Limit`, `Asymptote`) devuelven objetos indefinidos (`?` o `{}`) si la vista CAS no se ha encendido. | El encendido debe ocurrir antes de cualquier consulta de análisis. |
+| `Solve(<condición1> ∧ <condición2>, x)` combina y simplifica: `(x - 1 ≠ 0) ∧ (x ≥ 0)` → `{0 ≤ x < 1, x > 1}`. | Basta una consulta por función para todo el dominio. |
+| El CAS devuelve desigualdades encadenadas cuando las hay: `{0 ≤ x ≤ 2}`. | El normalizador las acepta tal cual; no se separan. |
+| Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
-**Pendiente de comprobar (etapa 3):** el comportamiento real del CAS (`evalCommandCAS`) y de la vista CAS. Todavía no se ha utilizado; debe verificarse en la documentación y en el applet antes de escribir código de producción.
+**Comprobado en la etapa 3 (3.0):** el CAS se enciende con el método `api.setPerspective("C")` y sigue respondiendo al volver a `"G"`; `evalCommandCAS` devuelve `"?"` mientras la vista CAS no exista; `Solve(condición, x)` devuelve un conjunto entre llaves (`{x < 1, x > 1}`); las inecuaciones periódicas se resuelven dentro de un periodo; `Domain()` no existe. El puente está en `app/src/geogebra/cas.js`.
 
 ## 7. Reconstrucción de escenas
 
@@ -396,9 +421,9 @@ app/src/
 ├── geogebra/             (en uso) puente con la API: comandos, sonda angular,
 │                          traducción y deslizadores
 │
-├── analisis/             (previsto) consultas matemáticas delegadas en GeoGebra
-│                          y su CAS: dominio, límites, discontinuidades, cortes,
-│                          monotonía, extremos y asíntotas
+├── analisis/             (en uso) consultas matemáticas delegadas en GeoGebra
+│                          y su CAS: dominio, límites, discontinuidades y
+│                          asíntotas
 │
 ├── geometria/            (previsto) puntos, rectas, circunferencias e intersecciones
 │
@@ -520,6 +545,8 @@ Derivadas, monotonía y extremos quedan **fuera** de esta etapa salvo que se acu
 
 No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 
+**Estado:** 3.0 (estudio del CAS) y 3.1 (dominio resuelto) implementadas, con `npm test` en verde. La confirmación en el navegador corresponde al usuario. 3.2 (fronteras y límites laterales), 3.3 (asíntotas) y 3.4 (panel definitivo) están pendientes.
+
 ### 13.4. Reglas específicas de la etapa
 
 - **No inventar** métodos ni parámetros del CAS. Si la documentación no lo confirma, se prueba en la consola del navegador y se anota el resultado en el apartado 6.3.
@@ -535,6 +562,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - `app/src/geogebra/cas.js`: sabe **cómo** preguntar al CAS y cómo leer su respuesta; no decide qué preguntar.
 - `app/src/matematicas/`: no cambia de papel; sigue interpretando y estructurando, no calcula.
 - El panel de `app/app.js` se limita a presentar el informe que devuelve la capa de análisis.
+- El análisis se ofrece únicamente en la primera función; el resto de tarjetas muestra una nota en lugar de las opciones de análisis.
 - Cada módulo nuevo recibe `api` como parámetro y devuelve un informe con resultados y advertencias, como `escenaFunciones.js`.
 
 ### 13.6. Verificación exigida en cada sub-etapa

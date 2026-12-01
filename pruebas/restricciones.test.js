@@ -136,6 +136,21 @@ test("las raíces de índice impar no restringen el radicando", () => {
     assert.deepEqual(restriccionesDe("raiz(-3, x)"), []);
 });
 
+test("raiz(x) con un solo argumento restringe el radicando como sqrt", () => {
+    assert.deepEqual(
+        resumen("raiz(x)"),
+        [["radicando", "mayor-o-igual-que-cero", "x"]]
+    );
+
+    assert.deepEqual(
+        resumen("raíz(x)"),
+        [["radicando", "mayor-o-igual-que-cero", "x"]]
+    );
+
+    const [restriccion] = restriccionesDe("raíz(-1)");
+    assert.equal(restriccion.imposible, true);
+});
+
 test("el índice de una raíz no puede ser cero", () => {
     const restricciones = restriccionesDe("raiz(0, x)");
 

@@ -374,6 +374,12 @@ function analizarLlamadaFuncion(estado, token, nombreCanonico) {
         );
     }
 
+    // raiz(x) es la raíz cuadrada: se normaliza a sqrt para que todo el motor
+    // trabaje con una única forma, igual que los alias en castellano.
+    if (nombreCanonico === "raiz" && argumentos.length === 1) {
+        return crearFuncion("sqrt", argumentos, token.posicion);
+    }
+
     return crearFuncion(nombreCanonico, argumentos, token.posicion);
 }
 

@@ -15,6 +15,17 @@ test("convierte una función normal", () => {
     assert.equal(modelos[0].modelo.dominio.restricciones[0].texto, "x - 1");
 });
 
+test("interpreta raíz(x) como raíz cuadrada con su restricción", () => {
+    const { modelos, errores } = crearModelos([
+        { id: 1, type: "normal", expression: "raíz(x)" }
+    ]);
+
+    assert.deepEqual(errores, []);
+    assert.equal(modelos.length, 1);
+    assert.equal(modelos[0].modelo.tipo, "normal");
+    assert.equal(modelos[0].modelo.dominio.restricciones[0].texto, "x");
+});
+
 test("convierte una función a trozos con las claves de la interfaz", () => {
     const { modelos, errores } = crearModelos([
         {

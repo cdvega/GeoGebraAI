@@ -1,8 +1,9 @@
 import {
     crearModelos,
-    reconstruirEscena,
     representarFunciones
 } from "./src/main.js";
+import { activarCAS } from "./src/geogebra/cas.js";
+import { analizarDominio } from "./src/analisis/dominio.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -97,14 +98,18 @@ function renderFunctions() {
                         </button>
                     </label>
 
-                    <input
-                        id="expression-${func.id}"
-                        class="expression-input"
-                        type="text"
-                        data-function="${func.id}"
-                        placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
-                        value="${escapeHTML(func.expression)}"
-                    >
+                    <div class="expression-field">
+                        <span class="expression-prefix">y =</span>
+
+                        <input
+                            id="expression-${func.id}"
+                            class="expression-input"
+                            type="text"
+                            data-function="${func.id}"
+                            placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
+                            value="${escapeHTML(func.expression)}"
+                        >
+                    </div>
                 </div>
 
                 <div class="piecewise-editor"
@@ -131,23 +136,7 @@ function renderFunctions() {
                     </button>
                 </div>
 
-                <div class="analysis-section">
-                    <h4>Análisis matemático</h4>
-
-                    <div class="analysis-options">
-                        ${createCheckbox(func, "asymptotes", "Asíntotas")}
-                        ${createCheckbox(func, "discontinuities", "Discontinuidades")}
-                        ${createCheckbox(func, "intercepts", "Cortes con los ejes")}
-                        ${createCheckbox(func, "domain", "Dominio")}
-                        ${createCheckbox(func, "range", "Recorrido")}
-                        ${createCheckbox(func, "monotonicity", "Monotonía")}
-                        ${createCheckbox(func, "extrema", "Extremos")}
-                    </div>
-
-                    <p class="analysis-note">
-                        El análisis matemático se incorporará en la siguiente etapa.
-                    </p>
-                </div>
+                ${renderAnalysisSection(func)}
 
             </div>
         `;
@@ -190,14 +179,18 @@ function renderPiece(func, piece, index) {
                 </button>
             </label>
 
-            <input
-                class="expression-input piece-expression"
-                type="text"
-                data-function="${func.id}"
-                data-piece="${index}"
-                placeholder="Ejemplo: x^2 + 1"
-                value="${escapeHTML(piece.expression)}"
-            >
+            <div class="expression-field">
+                <span class="expression-prefix">y =</span>
+
+                <input
+                    class="expression-input piece-expression"
+                    type="text"
+                    data-function="${func.id}"
+                    data-piece="${index}"
+                    placeholder="Ejemplo: x^2 + 1"
+                    value="${escapeHTML(piece.expression)}"
+                >
+            </div>
 
             <div class="interval-fields">
 
@@ -279,6 +272,45 @@ function renderPiece(func, piece, index) {
 
             </div>
         </div>
+    `;
+}
+
+// --------------------------------------------------
+// SECCIÓN DE ANÁLISIS
+// --------------------------------------------------
+
+/**
+ * El análisis matemático se calculará solo para la primera función. Las demás
+ * tarjetas muestran una nota en lugar de las opciones de selección.
+ */
+function renderAnalysisSection(func) {
+    if (func.id !== 1) {
+        return `
+                <p class="analysis-note">
+                    El análisis matemático se calcula solo para la función 1.
+                </p>
+        `;
+    }
+
+    return `
+                <div class="analysis-section">
+                    <h4>Análisis matemático</h4>
+
+                    <div class="analysis-options">
+                        ${createCheckbox(func, "asymptotes", "Asíntotas")}
+                        ${createCheckbox(func, "discontinuities", "Discontinuidades")}
+                        ${createCheckbox(func, "intercepts", "Cortes con los ejes")}
+                        ${createCheckbox(func, "domain", "Dominio")}
+                        ${createCheckbox(func, "range", "Recorrido")}
+                        ${createCheckbox(func, "monotonicity", "Monotonía")}
+                        ${createCheckbox(func, "extrema", "Extremos")}
+                    </div>
+
+                    <p class="analysis-note">
+                        Las opciones definen qué se analizará. Los resultados
+                        aparecen en el panel situado junto a la gráfica.
+                    </p>
+                </div>
     `;
 }
 
@@ -501,6 +533,7 @@ document.getElementById("close-help").addEventListener("click", () => {
 function showConfiguration() {
     graphView.classList.add("hidden");
     configView.classList.remove("hidden");
+    mostrarAnalisis([]);
 }
 
 function showGraph() {
@@ -557,6 +590,12 @@ function construirEscenaActual() {
         console.log("Funciones representadas:", informe);
         console.log("Objetos de la construcción:", objetos);
 
+        analizarDominioActual(
+            apiGeoGebra,
+            modelosActuales[0].modelo,
+            informe.unidadAngular
+        );
+
         if (informe.advertencias.length > 0) {
             console.warn(
                 "Advertencias de la representación:",
@@ -578,6 +617,135 @@ function construirEscenaActual() {
 
         showConfiguration();
     }
+}
+
+// --------------------------------------------------
+// ANÁLISIS DEL DOMINIO
+// --------------------------------------------------
+
+/**
+ * Calcula el dominio con el CAS y lo muestra en el panel junto a la gráfica.
+ *
+ * Un fallo del CAS no interrumpe la representación: solo deja el dominio sin
+ * datos, como exige el protocolo de la etapa 3.
+ */
+async function analizarDominioActual(api, modelo, unidadAngular) {
+    const titulo = tituloDeFuncion(modelo);
+
+    mostrarAnalisis(["Calculando el dominio…"], titulo);
+
+    if (!modelo) {
+        mostrarAnalisis([], "");
+        return;
+    }
+
+    const activo = await activarCAS(api);
+
+    if (!activo) {
+        mostrarAnalisis(["Dominio: sin datos (el CAS no responde)."], titulo);
+        return;
+    }
+
+    try {
+        const informe = analizarDominio(api, modelo, { unidadAngular });
+
+        console.log("Análisis del dominio:", informe);
+
+        if (informe.advertencias.length > 0) {
+            console.warn("Advertencias del dominio:", informe.advertencias);
+        }
+
+        mostrarAnalisis(lineasDeDominio(informe), titulo);
+    } catch (error) {
+        console.error(error);
+        mostrarAnalisis(["Dominio: error al consultar el CAS."], titulo);
+    }
+}
+
+/**
+ * Título del panel: la función tal como la escribió el usuario.
+ */
+function tituloDeFuncion(modelo) {
+    if (!modelo) return "";
+
+    if (modelo.tipo === "normal") {
+        return `f_1(x) = ${modelo.expresion.textoOriginal}`;
+    }
+
+    const tramos = modelo.tramos
+        .map(tramo => tramo.expresion.textoOriginal)
+        .join("; ");
+
+    return `f_1(x) = {${tramos}}`;
+}
+
+function mostrarAnalisis(lineas, titulo = "") {
+    const contenedor = document.querySelector("[data-analysis-result]");
+    const encabezado = document.querySelector("[data-analysis-title]");
+
+    if (encabezado) {
+        encabezado.textContent = titulo;
+    }
+
+    if (!contenedor) return;
+
+    contenedor.innerHTML = "";
+
+    lineas.forEach(texto => {
+        const parrafo = document.createElement("p");
+        parrafo.className = "analysis-line";
+        parrafo.textContent = texto;
+        contenedor.appendChild(parrafo);
+    });
+}
+
+function lineasDeDominio(informe) {
+    switch (informe.estado) {
+        case "sin-restricciones":
+            return ["Dominio: ℝ"];
+        case "vacio":
+            return ["Dominio: ∅ (la función no está definida en ningún punto)."];
+        case "pendiente":
+            return [informe.notas[0]?.mensaje ?? "Dominio: pendiente."];
+        case "no-disponible":
+            return ["Dominio: sin datos (el CAS no está disponible)."];
+        case "indeterminado":
+            return [
+                "Dominio: indeterminado.",
+                `Sin resolver: ${informe.sinResolver.join("; ")}`
+            ];
+        case "error":
+            return ["Dominio: error al consultar el CAS."];
+        default:
+            break;
+    }
+
+    const lineas = [];
+
+    if (informe.conjunto) {
+        lineas.push(`Dominio: ${informe.conjunto}`);
+    } else {
+        // Sin notación de intervalos se muestran las condiciones del CAS.
+        if (informe.condiciones.length > 0) {
+            lineas.push(`Dominio: ${informe.condiciones.join("  o  ")}`);
+        }
+
+        if (informe.exclusiones.length > 0) {
+            lineas.push(
+                `No está definida en: ${informe.exclusiones.join("  o  ")}`
+            );
+        }
+
+        if (lineas.length === 0) {
+            lineas.push("Dominio: indeterminado.");
+        }
+    }
+
+    if (informe.sinResolver.length > 0) {
+        lineas.push(`Sin resolver: ${informe.sinResolver.join("; ")}`);
+    }
+
+    return lineas;
 }
 
 function representarConfiguracion() {
@@ -639,19 +807,55 @@ function initializeGeoGebra() {
             apiGeoGebra = api;
             window.ggbApi = api;
 
+            // Atajo de depuración: reconstruye la escena que está en pantalla.
             window.reconstruirEscena = () => {
-                return reconstruirEscena(api);
+                construirEscenaActual();
             };
 
             console.log("GeoGebra Classic cargado correctamente.");
             console.log("Versión:", api.getVersion());
 
             construirEscenaActual();
+            activarCASConAviso(api);
         }
     };
 
     const applet = new GGBApplet(parameters, true);
     applet.inject("geogebra-container");
+}
+
+// --------------------------------------------------
+// ENCENDIDO DEL CAS
+// --------------------------------------------------
+
+/**
+ * Enciende el CAS una sola vez. Mientras arranca, el contenedor se oculta para
+ * que no se vea aparecer y desaparecer la vista CAS.
+ */
+async function activarCASConAviso(api) {
+    const contenedor = document.getElementById("geogebra-container");
+
+    if (contenedor) {
+        contenedor.classList.add("geogebra-booting");
+    }
+
+    try {
+        const activo = await activarCAS(api);
+
+        if (activo) {
+            console.log('CAS activo: "2"');
+        } else {
+            console.warn(
+                "El CAS no ha respondido: el análisis no estará disponible."
+            );
+        }
+    } catch (error) {
+        console.error("No se pudo encender el CAS:", error);
+    } finally {
+        if (contenedor) {
+            contenedor.classList.remove("geogebra-booting");
+        }
+    }
 }
 
 // --------------------------------------------------

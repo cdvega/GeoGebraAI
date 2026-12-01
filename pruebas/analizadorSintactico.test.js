@@ -184,6 +184,12 @@ test("interpreta raíces de cualquier índice", () => {
     assert.equal(texto("raiz(3, 8)"), "raiz(3, 8)");
 });
 
-test("rechaza una raíz con un solo argumento", () => {
-    assert.equal(errorDe("raiz(3)").tipo, TIPOS_ERROR.ARGUMENTOS);
+test("una raíz con un solo argumento es la raíz cuadrada", () => {
+    const raiz = interpretarExpresion("raiz(3)");
+
+    assert.equal(raiz.tipo, "funcion");
+    assert.equal(raiz.nombre, "sqrt");
+    assert.equal(raiz.argumentos.length, 1);
+    assert.equal(texto("raiz(3)"), "sqrt(3)");
+    assert.equal(interpretarExpresion("raíz(x)").nombre, "sqrt");
 });

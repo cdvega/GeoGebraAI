@@ -158,3 +158,9 @@ test("traduce la raíz de índice n como potencia racional", () => {
     assert.equal(texto("raiz(3, x + 1)"), "(x + 1) ^ (1 / 3)");
     assert.equal(texto("sqrt(x)"), "sqrt(x)");
 });
+
+test("traduce raiz(x) como la raíz cuadrada", () => {
+    assert.equal(texto("raiz(x)"), "sqrt(x)");
+    assert.equal(texto("raíz(x)"), "sqrt(x)");
+    assert.equal(texto("raíz(x + 1)"), "sqrt(x + 1)");
+});

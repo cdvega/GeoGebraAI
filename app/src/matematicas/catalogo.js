@@ -6,6 +6,7 @@
  *   · log(x)     → logaritmo decimal
  *   · ln(x)      → logaritmo natural
  *   · log(b, x)  → logaritmo en base b (el primer argumento es la base)
+ *   · raiz(x)    → raíz cuadrada (equivalente a sqrt(x))
  *   · raiz(n, x) → raíz de índice n (el índice es el primer argumento)
  *
  * Los alias en castellano (sen, tg, arcsen, arccos, arctg) se resuelven al
@@ -218,17 +219,28 @@ export const FUNCIONES = Object.freeze({
     },
 
     raiz: {
-        aridad: [2],
-        descripcion: "Raíz de índice n: raiz(n, x)",
+        // raiz(x) es la raíz cuadrada y el analizador la normaliza a sqrt;
+        // raiz(n, x) es la raíz de índice n (el índice va primero).
+        aridad: [1, 2],
+        descripcion: "Raíz cuadrada raiz(x) o de índice n: raiz(n, x)",
         reglas: [
             {
                 tipo: "indice",
                 condicion: "distinto-de-cero",
                 argumento: 0,
+                aridad: 2,
                 mensaje: "El índice de una raíz no puede ser cero."
             }
         ],
-        evaluar: ([indice, radicando]) => {
+        evaluar: (argumentos) => {
+            if (argumentos.length === 1) {
+                const [radicando] = argumentos;
+
+                return radicando < 0 ? undefined : Math.sqrt(radicando);
+            }
+
+            const [indice, radicando] = argumentos;
+
             if (!Number.isFinite(indice) || indice === 0
                 || !Number.isFinite(radicando)) {
                 return undefined;

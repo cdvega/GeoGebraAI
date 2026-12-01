@@ -197,17 +197,38 @@ h2 {
     font-weight: 600;
 }
 
-.expression-input {
-    width: 100%;
-    padding: 12px;
+.expression-field {
+    display: flex;
+    align-items: center;
     border: 1px solid #cbd3dd;
     border-radius: 5px;
+    background: white;
+}
+
+.expression-field:focus-within {
+    outline: 2px solid #8bb9e8;
+    border-color: #2563a6;
+}
+
+.expression-prefix {
+    padding: 0 2px 0 12px;
     font-size: 16px;
+    color: #4b5563;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.expression-input {
+    flex: 1;
+    min-width: 0;
+    padding: 12px;
+    border: none;
+    font-size: 16px;
+    background: transparent;
 }
 
 .expression-input:focus {
-    outline: 2px solid #8bb9e8;
-    border-color: #2563a6;
+    outline: none;
 }
 
 .analysis-section {
@@ -239,6 +260,12 @@ h2 {
     color: #697586;
 }
 
+.analysis-line {
+    margin: 4px 0;
+    font-size: 13px;
+    color: #1f2933;
+}
+
 .graph-toolbar {
     height: 54px;
     display: flex;
@@ -261,10 +288,56 @@ h2 {
     padding: 8px 12px;
 }
 
-.geogebra-container {
-    width: 100%;
+.graph-layout {
+    display: flex;
     height: calc(100% - 54px);
-    min-height: 400px;
+    min-height: 0;
+}
+
+.geogebra-container {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+}
+
+.analysis-panel {
+    width: 320px;
+    flex-shrink: 0;
+    overflow-y: auto;
+    padding: 18px 20px;
+    background: white;
+    border-left: 1px solid #dce1e8;
+}
+
+.analysis-panel h2 {
+    margin: 0 0 2px;
+    font-size: 15px;
+}
+
+.analysis-panel-subtitle {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: #697586;
+}
+
+/* Oculta el applet mientras se enciende el CAS: evita el parpadeo de la vista
+   CAS. Se usa visibility (y no display) para que GeoGebra siga calculando el
+   tamaño de sus vistas durante el arranque. */
+.geogebra-booting {
+    visibility: hidden;
+}
+
+@media (max-width: 900px) {
+    .graph-layout {
+        flex-direction: column;
+    }
+
+    .analysis-panel {
+        width: 100%;
+        max-height: 40%;
+        border-left: 0;
+        border-top: 1px solid #dce1e8;
+    }
 }
 
 @media (max-width: 650px) {

@@ -6,6 +6,7 @@ import {
     aproximarRacional,
     ErrorExpresion,
     evaluarAST,
+    FUNCIONES,
     TIPOS_ERROR
 } from "../app/src/matematicas/index.js";
 
@@ -113,4 +114,18 @@ test("evalúa raíces de cualquier índice", () => {
     assert.equal(evaluar("raiz(2, -4)"), undefined);
     assert.equal(evaluar("raiz(0, 8)"), undefined);
     assert.equal(evaluar("raiz(1.5, -4)"), undefined);
+});
+
+test("raiz(x) es la raíz cuadrada", () => {
+    aproximadamente(evaluar("raiz(9)"), 3);
+    aproximadamente(evaluar("raíz(16)"), 4);
+    aproximadamente(evaluar("raiz(a)", { a: 9 }), 3);
+    aproximadamente(evaluar("raíz(a^2 + 1)", { a: 2 }), Math.sqrt(5));
+
+    assert.equal(evaluar("raíz(-4)"), undefined);
+});
+
+test("el catálogo evalúa raiz con un argumento como raíz cuadrada", () => {
+    aproximadamente(FUNCIONES.raiz.evaluar([25]), 5);
+    assert.equal(FUNCIONES.raiz.evaluar([-1]), undefined);
 });

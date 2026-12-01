@@ -1,0 +1,215 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+    analizarExpresion,
+    crearFuncionATrozos,
+    crearFuncionNormal
+} from "../app/src/matematicas/index.js";
+import { traducirRestriccion } from "../app/src/analisis/condiciones.js";
+import {
+    analizarDominio,
+    normalizarConjunto
+} from "../app/src/analisis/dominio.js";
+import { GRADOS } from "../app/src/geogebra/unidadAngular.js";
+
+function restriccionDe(expresion) {
+    return analizarExpresion(expresion).restricciones[0];
+}
+
+function apiQueResponde(respuestas) {
+    return {
+        setPerspective() {},
+        evalCommandCAS: entrada => respuestas[entrada] ?? "?"
+    };
+}
+
+test("traduce las restricciones de dominio a condiciones", () => {
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("1/(x - 1)")),
+        { clase: "inclusion", condiciones: ["(x - 1) ≠ 0"] }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("sqrt(x)")),
+        { clase: "inclusion", condiciones: ["(x) ≥ 0"] }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("ln(x)")),
+        { clase: "inclusion", condiciones: ["(x) > 0"] }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("asin(x)")),
+        { clase: "inclusion", condiciones: ["(x) ≥ -1", "(x) ≤ 1"] }
+    );
+});
+
+test("la tangente se traduce como exclusión del coseno", () => {
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("tan(x)")),
+        { clase: "exclusion", condiciones: ["cos(x) = 0"] }
+    );
+});
+
+test("la exclusión usa la misma unidad angular que el dibujo", () => {
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("tan(x)"), { unidadAngular: GRADOS }),
+        { clase: "exclusion", condiciones: ["cos(x * 180 / pi) = 0"] }
+    );
+});
+
+test("las condiciones sobre parámetros no son dominio en x", () => {
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("raiz(a, x)")),
+        { clase: "sin-variable", condiciones: ["a"] }
+    );
+});
+
+test("una restricción imposible se marca como tal", () => {
+    const restriccion = restriccionDe("sqrt(-1)");
+
+    assert.equal(restriccion.imposible, true);
+    assert.equal(traducirRestriccion(restriccion).clase, "imposible");
+});
+
+test("normaliza el conjunto devuelto por el CAS", () => {
+    assert.deepEqual(
+        normalizarConjunto("{0 ≤ x < 1, x > 1}"),
+        ["0 ≤ x < 1", "x > 1"]
+    );
+
+    assert.deepEqual(normalizarConjunto("{}"), []);
+    assert.equal(normalizarConjunto("?"), null);
+    assert.equal(normalizarConjunto("   "), null);
+
+    // Las llaves de k_{1} no se confunden con las del conjunto.
+    assert.deepEqual(
+        normalizarConjunto("{x = k_{1} π + 1 / 2 π}"),
+        ["x = k_{1} π + 1 / 2 π"]
+    );
+});
+
+test("resuelve el dominio con una sola consulta al CAS", () => {
+    const consultas = [];
+    const api = {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+            return "{x < 1, x > 1}";
+        }
+    };
+
+    const informe = analizarDominio(api, crearFuncionNormal("1/(x - 1)"));
+
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, ["x < 1", "x > 1"]);
+    assert.equal(informe.conjunto, "ℝ - {1}");
+    assert.equal(consultas.length, 1);
+    assert.equal(consultas[0], "Solve(((x - 1) ≠ 0), x)");
+});
+
+test("combina varias restricciones en una única consulta", () => {
+    const consultas = [];
+    const api = {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+            return "{0 ≤ x < 1, x > 1}";
+        }
+    };
+
+    // sqrt(x)/(x - 1): radicando y denominador.
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(x)/(x - 1)"));
+
+    assert.equal(consultas.length, 1);
+    assert.equal(
+        consultas[0],
+        "Solve(((x - 1) ≠ 0) ∧ ((x) ≥ 0), x)"
+    );
+    assert.deepEqual(informe.condiciones, ["0 ≤ x < 1", "x > 1"]);
+    assert.equal(informe.conjunto, "[0, 1) ∪ (1, +∞)");
+});
+
+test("sin restricciones no se consulta el CAS", () => {
+    let llamadas = 0;
+    const api = {
+        setPerspective() {},
+        evalCommandCAS() {
+            llamadas += 1;
+            return "?";
+        }
+    };
+
+    const informe = analizarDominio(api, crearFuncionNormal("x^2 + 1"));
+
+    assert.equal(informe.estado, "sin-restricciones");
+    assert.equal(informe.conjunto, "ℝ");
+    assert.equal(llamadas, 0);
+});
+
+test("un CAS mudo deja el dominio indeterminado y conserva las condiciones", () => {
+    const informe = analizarDominio(
+        apiQueResponde({}),
+        crearFuncionNormal("sqrt(x)")
+    );
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.deepEqual(informe.sinResolver, ["(x) ≥ 0"]);
+    assert.deepEqual(informe.condiciones, []);
+});
+
+test("un conjunto vacío significa dominio vacío", () => {
+    const api = apiQueResponde({
+        "Solve(((x) ≥ 0), x)": "{}"
+    });
+
+    assert.equal(analizarDominio(api, crearFuncionNormal("sqrt(x)")).estado, "vacio");
+});
+
+test("la tangente se resuelve como exclusión", () => {
+    const api = apiQueResponde({
+        "Solve(cos(x) = 0, x)": "{x = k_{1} π + 1 / 2 π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("tan(x)"));
+
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, []);
+    assert.deepEqual(informe.exclusiones, ["k_{1} π + 1 / 2 π"]);
+    assert.equal(informe.conjunto, "ℝ - {k_{1} π + 1 / 2 π}");
+});
+
+test("una restricción imposible da dominio vacío sin consultar", () => {
+    let llamadas = 0;
+    const api = {
+        setPerspective() {},
+        evalCommandCAS() {
+            llamadas += 1;
+            return "?";
+        }
+    };
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(-1)"));
+
+    assert.equal(informe.estado, "vacio");
+    assert.equal(informe.conjunto, "∅");
+    assert.equal(llamadas, 0);
+});
+
+test("las funciones a trozos quedan pendientes de la sub-etapa 3.2", () => {
+    const modelo = crearFuncionATrozos([
+        { expresion: "x", inferior: "0", superior: "1" }
+    ]);
+
+    assert.equal(analizarDominio({}, modelo).estado, "pendiente");
+});
+
+test("sin CAS el dominio queda sin datos", () => {
+    assert.equal(
+        analizarDominio({}, crearFuncionNormal("sqrt(x)")).estado,
+        "no-disponible"
+    );
+});
+

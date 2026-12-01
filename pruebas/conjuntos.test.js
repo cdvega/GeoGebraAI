@@ -1,0 +1,100 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+    formatearConjunto,
+    interpretarCondicion,
+    valorDeSolucion
+} from "../app/src/analisis/conjuntos.js";
+
+test("interpreta condiciones con un solo límite", () => {
+    assert.deepEqual(interpretarCondicion("x < 1"), {
+        punto: null,
+        inferior: null,
+        superior: { valor: "1", incluido: false }
+    });
+
+    assert.deepEqual(interpretarCondicion("x ≥ 0"), {
+        punto: null,
+        inferior: { valor: "0", incluido: true },
+        superior: null
+    });
+
+    // Variable a la derecha: el operador se invierte.
+    assert.deepEqual(interpretarCondicion("π / 2 > x"), {
+        punto: null,
+        inferior: null,
+        superior: { valor: "π / 2", incluido: false }
+    });
+
+    assert.deepEqual(interpretarCondicion("x = 2"), {
+        punto: "2",
+        inferior: null,
+        superior: null
+    });
+});
+
+test("interpreta condiciones con dos límites", () => {
+    assert.deepEqual(interpretarCondicion("-1 ≤ x < 3"), {
+        punto: null,
+        inferior: { valor: "-1", incluido: true },
+        superior: { valor: "3", incluido: false }
+    });
+});
+
+test("rechaza lo que no entiende", () => {
+    assert.equal(interpretarCondicion("cos(x) = 0"), null);
+    assert.equal(interpretarCondicion("y < 1"), null);
+    assert.equal(interpretarCondicion(""), null);
+});
+
+test("extrae el valor de una solución", () => {
+    assert.equal(valorDeSolucion("x = k_{1} π + 1 / 2 π"), "k_{1} π + 1 / 2 π");
+    assert.equal(valorDeSolucion("x = 2"), "2");
+    assert.equal(valorDeSolucion("2"), "2");
+});
+
+test("formatea intervalos acotados y semirrectas", () => {
+    assert.equal(formatearConjunto(["-1 ≤ x < 3"]), "[-1, 3)");
+    assert.equal(formatearConjunto(["0 ≤ x ≤ 2"]), "[0, 2]");
+    assert.equal(formatearConjunto(["x ≥ 0"]), "[0, +∞)");
+    assert.equal(formatearConjunto(["x < 2"]), "(-∞, 2)");
+});
+
+test("formatea la recta menos un punto", () => {
+    assert.equal(formatearConjunto(["x < 1", "x > 1"]), "ℝ - {1}");
+});
+
+test("formatea uniones de intervalos", () => {
+    assert.equal(
+        formatearConjunto(["0 ≤ x < 1", "x > 1"]),
+        "[0, 1) ∪ (1, +∞)"
+    );
+
+    assert.equal(
+        formatearConjunto(["x ≤ -1", "x ≥ 1"]),
+        "(-∞, -1] ∪ [1, +∞)"
+    );
+});
+
+test("integra las exclusiones en la notación", () => {
+    assert.equal(
+        formatearConjunto([], ["k_{1} π + 1 / 2 π"]),
+        "ℝ - {k_{1} π + 1 / 2 π}"
+    );
+
+    assert.equal(
+        formatearConjunto(["x > 0"], ["k_{1} π + 1 / 2 π"]),
+        "(0, +∞) - {k_{1} π + 1 / 2 π}"
+    );
+
+    assert.equal(
+        formatearConjunto(["x < 1", "x > 1"], ["2"]),
+        "ℝ - {1, 2}"
+    );
+});
+
+test("devuelve null si una condición no se puede interpretar", () => {
+    assert.equal(formatearConjunto(["cos(x) = 0"]), null);
+    assert.equal(formatearConjunto([], []), null);
+});

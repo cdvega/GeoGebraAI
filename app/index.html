@@ -52,7 +52,15 @@
                 <h2>Representación gráfica</h2>
             </div>
 
-            <div id="geogebra-container" class="geogebra-container"></div>
+            <div class="graph-layout">
+                <div id="geogebra-container" class="geogebra-container"></div>
+
+                <aside class="analysis-panel">
+                    <h2>Análisis matemático</h2>
+                    <p class="analysis-panel-subtitle" data-analysis-title></p>
+                    <div data-analysis-result></div>
+                </aside>
+            </div>
         </section>
     </main>
 
@@ -67,10 +75,25 @@
             <h3>Operaciones básicas</h3>
             <ul>
                 <li>Suma: <code>x + 2</code></li>
-                <li>Multiplicación: <code>3*x</code></li>
+                <li>Multiplicación: <code>3*x</code> o <code>3 x</code>. Con el
+                    producto implícito, el número va delante: <code>3x</code>,
+                    <code>3(x + 1)</code>, <code>3sin(x)</code>.</li>
+                <li>No valen <code>x3</code>, <code>x 3</code> ni
+                    <code>(x + 1)3</code>: <code>x3</code> se lee como un
+                    parámetro llamado «x3» (con su deslizador) y las otras dos
+                    dan error de sintaxis.</li>
                 <li>División: <code>x/2</code></li>
                 <li>Potencias: <code>x^2</code></li>
-                <li>Raíces: <code>sqrt(x)</code>, <code>raiz(3, x)</code> (índice 3)</li>
+                <li>Raíz cuadrada: <code>sqrt(x)</code> o <code>raíz(x)</code></li>
+                <li>Raíz de índice n: <code>raíz(n, x)</code>, con el índice
+                    primero. Vale cualquier índice: <code>raíz(3, x)</code>
+                    (cúbica), <code>raíz(4, x)</code>, <code>raíz(5, x)</code>,
+                    <code>raíz(1.5, x)</code> o un parámetro
+                    <code>raíz(a, x)</code>.</li>
+                <li>Con tilde o sin ella: <code>raíz(3, x)</code> y
+                    <code>raiz(3, x)</code> son equivalentes.</li>
+                <li><code>raíz(3)</code> es la raíz cuadrada de 3; para la
+                    cúbica se escribe <code>raíz(3, x)</code>.</li>
                 <li>Valor absoluto: <code>abs(x)</code></li>
             </ul>
 
@@ -86,8 +109,7 @@
             <ul>
                 <li><code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code></li>
                 <li><code>asin(x)</code>, <code>acos(x)</code>, <code>atan(x)</code></li>
-                <li>En castellano: <code>sen(x)</code>, <code>tg(x)</code></li>
-                <li><code>arcsen(x)</code>, <code>arccos(x)</code>, <code>arctg(x)</code></li>
+                <li>En castellano: <code>sen(x)</code>, <code>tg(x)</code>, <code>arcsen(x)</code>, <code>arccos(x)</code>, <code>arctg(x)</code></li>
             </ul>
 
             <h3>Constantes</h3>

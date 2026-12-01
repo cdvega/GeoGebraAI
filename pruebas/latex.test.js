@@ -144,3 +144,8 @@ test("la leyenda de una raíz usa la llave del índice", () => {
         "f_1(x) = \\sqrt[3]{x}"
     );
 });
+
+test("convierte raíz(x) a una raíz cuadrada", () => {
+    assert.equal(latex("raiz(x)"), "\\sqrt{x}");
+    assert.equal(latex("raíz(x^2 + 1)"), "\\sqrt{x^{2} + 1}");
+});
