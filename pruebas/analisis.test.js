@@ -198,12 +198,88 @@ test("una restricción imposible da dominio vacío sin consultar", () => {
     assert.equal(llamadas, 0);
 });
 
-test("las funciones a trozos quedan pendientes de la sub-etapa 3.2", () => {
+test("resuelve el dominio de una función a trozos con una consulta por tramo", () => {
+    const consultas = [];
+    const api = {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+
+            return entrada.includes("x < 2") ? "{0 ≤ x < 2}" : "{x ≥ 2}";
+        }
+    };
+
     const modelo = crearFuncionATrozos([
-        { expresion: "x", inferior: "0", superior: "1" }
+        {
+            expresion: "sqrt(x)",
+            inferior: "0",
+            superior: "2",
+            inferiorIncluido: true,
+            superiorIncluido: false
+        },
+        {
+            expresion: "x^2",
+            inferior: "2",
+            superior: "",
+            inferiorIncluido: true,
+            superiorIncluido: true
+        }
     ]);
 
-    assert.equal(analizarDominio({}, modelo).estado, "pendiente");
+    const informe = analizarDominio(api, modelo);
+
+    assert.equal(consultas.length, 2);
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, ["0 ≤ x < 2", "x ≥ 2"]);
+    assert.equal(informe.conjunto, "[0, +∞)");
+});
+
+test("un tramo imposible no aporta dominio", () => {
+    const api = { setPerspective() {}, evalCommandCAS: () => "{x ≥ 2}" };
+
+    const modelo = crearFuncionATrozos([
+        {
+            expresion: "sqrt(-1)",
+            inferior: "0",
+            superior: "1",
+            inferiorIncluido: true,
+            superiorIncluido: true
+        },
+        {
+            expresion: "x",
+            inferior: "2",
+            superior: "",
+            inferiorIncluido: true,
+            superiorIncluido: true
+        }
+    ]);
+
+    const informe = analizarDominio(api, modelo);
+
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, ["x ≥ 2"]);
+    assert.equal(informe.notas.length, 1);
+});
+
+test("un tramo que cubre toda la recta da el dominio completo", () => {
+    let llamadas = 0;
+    const api = {
+        setPerspective() {},
+        evalCommandCAS() {
+            llamadas += 1;
+            return "?";
+        }
+    };
+
+    const modelo = crearFuncionATrozos([
+        { expresion: "x^2", inferior: "", superior: "" }
+    ]);
+
+    const informe = analizarDominio(api, modelo);
+
+    assert.equal(informe.estado, "sin-restricciones");
+    assert.equal(informe.conjunto, "ℝ");
+    assert.equal(llamadas, 0);
 });
 
 test("sin CAS el dominio queda sin datos", () => {

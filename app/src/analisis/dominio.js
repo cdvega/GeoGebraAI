@@ -5,16 +5,16 @@
  * preguntar y en qué orden (README § 9) y el CAS calcula. Aquí no se resuelve
  * ninguna condición matemática.
  *
- * Se hace una sola consulta por función: todas las inclusiones se combinan con
- * ∧ y el CAS devuelve el conjunto resuelto (por ejemplo {0 ≤ x < 1, x > 1}).
- * Las exclusiones de la tangente se consultan aparte, con la ecuación, porque
- * así se obtiene la solución general (con k₁ entero).
+ * Funciones normales: una sola consulta con todas las inclusiones unidas por
+ * ∧. Funciones a trozos: una consulta por tramo (intervalo declarado ∧ dominio
+ * de su expresión) y la unión de los resultados. Las exclusiones de la tangente
+ * se consultan aparte, con la ecuación, para obtener la solución general.
  */
 
 import { VARIABLE } from "../matematicas/index.js";
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
 import { RADIANES } from "../geogebra/unidadAngular.js";
-import { traducirRestriccion } from "./condiciones.js";
+import { condicionesDeIntervalo, traducirRestriccion } from "./condiciones.js";
 import { formatearConjunto, valorDeSolucion } from "./conjuntos.js";
 
 /**
@@ -78,22 +78,8 @@ function consultaInclusiones(condiciones) {
     return `Solve(${unidas}, ${VARIABLE})`;
 }
 
-/**
- * Analiza el dominio de una función normal.
- *
- * Devuelve un informe con:
- *
- *   · estado       → resuelto | parcial | indeterminado | vacio |
- *                    sin-restricciones | pendiente | no-disponible | error
- *   · condiciones  → unión resuelta por el CAS
- *   · exclusiones  → valores excluidos, sin el «x =» inicial
- *   · conjunto     → notación de intervalos (null si no se pudo formatear)
- *   · sinResolver  → condiciones que el CAS no ha resuelto
- *   · notas        → condiciones sobre parámetros y avisos de alcance
- *   · advertencias → fallos concretos de las consultas
- */
-export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) {
-    const informe = {
+function informeVacio() {
+    return {
         estado: "sin-restricciones",
         conjunto: null,
         condiciones: [],
@@ -102,32 +88,15 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
         notas: [],
         advertencias: []
     };
+}
 
-    if (!modelo) {
-        informe.estado = "error";
-        informe.advertencias.push({ mensaje: "No hay ningún modelo que analizar." });
-        return informe;
-    }
-
-    if (modelo.tipo !== "normal") {
-        informe.estado = "pendiente";
-        informe.notas.push({
-            mensaje: "El dominio de una función a trozos se calculará con las fronteras de los tramos."
-        });
-
-        return informe;
-    }
-
-    const restricciones = modelo.dominio?.restricciones ?? [];
-    const traducciones = restricciones.map(restriccion =>
+/**
+ * Clasifica las restricciones de una expresión en inclusiones y exclusiones.
+ */
+function clasificar(restricciones, unidadAngular, informe) {
+    const traducciones = (restricciones ?? []).map(restriccion =>
         traducirRestriccion(restriccion, { unidadAngular })
     );
-
-    if (traducciones.some(traduccion => traduccion.clase === "imposible")) {
-        informe.estado = "vacio";
-        informe.conjunto = "∅";
-        return informe;
-    }
 
     traducciones
         .filter(traduccion => traduccion.clase === "sin-variable")
@@ -137,53 +106,49 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
             });
         });
 
-    const inclusiones = traducciones
-        .filter(traduccion => traduccion.clase === "inclusion")
-        .flatMap(traduccion => traduccion.condiciones);
+    return {
+        imposible: traducciones.some(traduccion => traduccion.clase === "imposible"),
+        inclusiones: traducciones
+            .filter(traduccion => traduccion.clase === "inclusion")
+            .flatMap(traduccion => traduccion.condiciones),
+        exclusiones: traducciones
+            .filter(traduccion => traduccion.clase === "exclusion")
+            .flatMap(traduccion => traduccion.condiciones)
+    };
+}
 
-    const exclusiones = traducciones
-        .filter(traduccion => traduccion.clase === "exclusion")
-        .flatMap(traduccion => traduccion.condiciones);
+/**
+ * Resuelve un grupo de inclusiones con una consulta al CAS.
+ */
+function resolverInclusiones(api, condiciones, informe) {
+    const respuesta = consultarCAS(api, consultaInclusiones(condiciones));
 
-    if (inclusiones.length === 0 && exclusiones.length === 0) {
-        informe.conjunto = "ℝ";
-        return informe;
-    }
-
-    if (!tieneCAS(api)) {
-        informe.estado = "no-disponible";
+    if (respuesta.estado === "error" || respuesta.estado === "no-disponible") {
         informe.advertencias.push({
-            mensaje: "El CAS de GeoGebra no está disponible."
+            mensaje: respuesta.mensaje ?? "El CAS no ha resuelto el dominio."
         });
 
-        return informe;
+        return { estado: respuesta.estado, condiciones: null };
     }
 
-    let fallo = null;
-    let conjuntoVacio = false;
+    const conjunto = respuesta.estado === "ok"
+        ? normalizarConjunto(respuesta.valor)
+        : null;
 
-    if (inclusiones.length > 0) {
-        const respuesta = consultarCAS(api, consultaInclusiones(inclusiones));
-        const conjunto = respuesta.estado === "ok"
-            ? normalizarConjunto(respuesta.valor)
-            : null;
+    if (conjunto === null) {
+        informe.sinResolver.push(...condiciones);
 
-        if (conjunto === null) {
-            informe.sinResolver.push(...inclusiones);
-
-            if (respuesta.estado === "error" || respuesta.estado === "no-disponible") {
-                fallo = respuesta.estado;
-                informe.advertencias.push({
-                    mensaje: respuesta.mensaje ?? "El CAS no ha resuelto el dominio."
-                });
-            }
-        } else {
-            conjuntoVacio = conjunto.length === 0;
-            informe.condiciones = conjunto;
-        }
+        return { estado: "indeterminado", condiciones: null };
     }
 
-    exclusiones.forEach(condicion => {
+    return { estado: "ok", condiciones: conjunto };
+}
+
+/**
+ * Resuelve las exclusiones (tangente) y las guarda como valores excluidos.
+ */
+function resolverExclusiones(api, condiciones, informe) {
+    condiciones.forEach(condicion => {
         const respuesta = consultarCAS(api, `Solve(${condicion}, ${VARIABLE})`);
         const conjunto = respuesta.estado === "ok"
             ? normalizarConjunto(respuesta.valor)
@@ -202,21 +167,178 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
             informe.exclusiones.push(valorDeSolucion(solucion));
         });
     });
+}
+
+/**
+ * Resuelve los grupos de inclusiones (uno por consulta) y las exclusiones,
+ * y cierra el informe.
+ */
+function analizarGrupos(api, grupos, exclusiones, informe) {
+    if (grupos.length === 0 && exclusiones.length === 0) {
+        informe.estado = "sin-restricciones";
+        informe.conjunto = "ℝ";
+
+        return informe;
+    }
+
+    const cubreTodo = grupos.some(grupo => grupo.length === 0);
+
+    if (cubreTodo && exclusiones.length === 0) {
+        informe.estado = "sin-restricciones";
+        informe.conjunto = "ℝ";
+
+        return informe;
+    }
+
+    if (!tieneCAS(api)) {
+        informe.estado = "no-disponible";
+        informe.advertencias.push({
+            mensaje: "El CAS de GeoGebra no está disponible."
+        });
+
+        return informe;
+    }
+
+    let fallo = null;
+    let resueltos = 0;
+
+    if (!cubreTodo) {
+        for (const grupo of grupos) {
+            const resultado = resolverInclusiones(api, grupo, informe);
+
+            if (resultado.estado === "error" || resultado.estado === "no-disponible") {
+                fallo = resultado.estado;
+                break;
+            }
+
+            if (resultado.condiciones === null) {
+                continue;
+            }
+
+            resueltos += 1;
+            informe.condiciones.push(...resultado.condiciones);
+        }
+    }
+
+    resolverExclusiones(api, exclusiones, informe);
+
+    const unionVacia = grupos.length > 0
+        && !cubreTodo
+        && resueltos === grupos.length
+        && informe.condiciones.length === 0;
 
     if (fallo !== null) {
         informe.estado = fallo;
-    } else if (conjuntoVacio) {
+    } else if (unionVacia) {
         informe.estado = "vacio";
+        informe.conjunto = "∅";
+
+        return informe;
     } else if (informe.sinResolver.length === 0) {
         informe.estado = "resuelto";
+    } else if (informe.condiciones.length > 0
+        || informe.exclusiones.length > 0
+        || cubreTodo) {
+        informe.estado = "parcial";
     } else {
-        const hayResultados = informe.condiciones.length > 0
-            || informe.exclusiones.length > 0;
-
-        informe.estado = hayResultados ? "parcial" : "indeterminado";
+        informe.estado = "indeterminado";
     }
 
-    informe.conjunto = formatearConjunto(informe.condiciones, informe.exclusiones);
+    informe.conjunto = cubreTodo
+        ? formatearConjunto([], informe.exclusiones)
+        : formatearConjunto(informe.condiciones, informe.exclusiones);
 
     return informe;
+}
+
+function analizarNormal(api, modelo, unidadAngular) {
+    const informe = informeVacio();
+    const clasificacion = clasificar(
+        modelo.dominio?.restricciones,
+        unidadAngular,
+        informe
+    );
+
+    if (clasificacion.imposible) {
+        informe.estado = "vacio";
+        informe.conjunto = "∅";
+
+        return informe;
+    }
+
+    const grupos = clasificacion.inclusiones.length > 0
+        ? [clasificacion.inclusiones]
+        : [];
+
+    return analizarGrupos(api, grupos, clasificacion.exclusiones, informe);
+}
+
+function analizarTramos(api, modelo, unidadAngular) {
+    const informe = informeVacio();
+    const grupos = [];
+    const exclusiones = [];
+    const tramos = Array.isArray(modelo.tramos) ? modelo.tramos : [];
+
+    tramos.forEach(tramo => {
+        const clasificacion = clasificar(
+            tramo.expresion?.restricciones,
+            unidadAngular,
+            informe
+        );
+
+        if (clasificacion.imposible) {
+            informe.notas.push({
+                mensaje: "Un tramo no está definido en ningún punto y no aporta dominio."
+            });
+
+            return;
+        }
+
+        grupos.push([
+            ...condicionesDeIntervalo(tramo.intervalo),
+            ...clasificacion.inclusiones
+        ]);
+
+        exclusiones.push(...clasificacion.exclusiones);
+    });
+
+    if (grupos.length === 0) {
+        informe.estado = "vacio";
+        informe.conjunto = "∅";
+
+        return informe;
+    }
+
+    return analizarGrupos(api, grupos, exclusiones, informe);
+}
+
+/**
+ * Analiza el dominio de una función normal o a trozos.
+ *
+ * Devuelve un informe con:
+ *
+ *   · estado       → resuelto | parcial | indeterminado | vacio |
+ *                    sin-restricciones | no-disponible | error
+ *   · conjunto     → notación de intervalos (null si no se pudo formatear)
+ *   · condiciones  → unión resuelta por el CAS
+ *   · exclusiones  → valores excluidos, sin el «x =» inicial
+ *   · sinResolver  → condiciones que el CAS no ha resuelto
+ *   · notas        → condiciones sobre parámetros y avisos de tramos
+ *   · advertencias → fallos concretos de las consultas
+ */
+export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) {
+    if (!modelo) {
+        const informe = informeVacio();
+
+        informe.estado = "error";
+        informe.advertencias.push({
+            mensaje: "No hay ningún modelo que analizar."
+        });
+
+        return informe;
+    }
+
+    return modelo.tipo === "normal"
+        ? analizarNormal(api, modelo, unidadAngular)
+        : analizarTramos(api, modelo, unidadAngular);
 }

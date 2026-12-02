@@ -83,3 +83,24 @@ export function traducirRestriccion(restriccion, { unidadAngular = RADIANES } = 
 
     return { clase: "inclusion", condiciones };
 }
+
+/**
+ * Condiciones que describen el intervalo declarado de un tramo.
+ *
+ * Los extremos infinitos no generan condición: no limitan el dominio.
+ */
+export function condicionesDeIntervalo(intervalo) {
+    const condiciones = [];
+    const inferior = intervalo?.inferior;
+    const superior = intervalo?.superior;
+
+    if (inferior && !inferior.infinito) {
+        condiciones.push(`x ${inferior.incluido ? "≥" : ">"} ${inferior.texto}`);
+    }
+
+    if (superior && !superior.infinito) {
+        condiciones.push(`x ${superior.incluido ? "≤" : "<"} ${superior.texto}`);
+    }
+
+    return condiciones;
+}

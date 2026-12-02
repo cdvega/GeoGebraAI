@@ -4,6 +4,9 @@ import {
 } from "./src/main.js";
 import { activarCAS } from "./src/geogebra/cas.js";
 import { analizarDominio } from "./src/analisis/dominio.js";
+import { estructurarConjunto } from "./src/analisis/conjuntos.js";
+import { textoLeyenda } from "./src/geogebra/latex.js";
+import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -635,7 +638,7 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
     mostrarAnalisis(["Calculando el dominio…"], titulo);
 
     if (!modelo) {
-        mostrarAnalisis([], "");
+        mostrarAnalisis([]);
         return;
     }
 
@@ -663,11 +666,41 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
 }
 
 /**
- * Título del panel: la función tal como la escribió el usuario.
+ * Convierte LaTeX en HTML con KaTeX. Devuelve null si KaTeX no está
+ * disponible o si el LaTeX no se puede interpretar.
+ */
+function latexAHtml(latex) {
+    if (!latex
+        || typeof window.katex === "undefined"
+        || typeof window.katex.renderToString !== "function") {
+        return null;
+    }
+
+    try {
+        return window.katex.renderToString(latex, { throwOnError: false });
+    } catch (error) {
+        console.error("KaTeX no ha podido renderizar:", latex, error);
+
+        return null;
+    }
+}
+
+/**
+ * Título del panel: el mismo LaTeX que la leyenda de GeoGebra, con un texto
+ * plano de reserva por si KaTeX no está disponible.
  */
 function tituloDeFuncion(modelo) {
-    if (!modelo) return "";
+    if (!modelo) {
+        return { latex: "", texto: "" };
+    }
 
+    return {
+        latex: textoLeyenda(modelo, 1),
+        texto: textoPlanoDeFuncion(modelo)
+    };
+}
+
+function textoPlanoDeFuncion(modelo) {
     if (modelo.tipo === "normal") {
         return `f_1(x) = ${modelo.expresion.textoOriginal}`;
     }
@@ -679,34 +712,75 @@ function tituloDeFuncion(modelo) {
     return `f_1(x) = {${tramos}}`;
 }
 
-function mostrarAnalisis(lineas, titulo = "") {
+/**
+ * Pinta el título con KaTeX y cae al texto plano si no hay renderizador.
+ */
+function dibujarTitulo(elemento, titulo) {
+    elemento.innerHTML = "";
+    elemento.textContent = "";
+
+    if (!titulo) {
+        return;
+    }
+
+    const html = latexAHtml(titulo.latex);
+
+    if (html === null) {
+        elemento.textContent = titulo.texto;
+        return;
+    }
+
+    elemento.innerHTML = html;
+}
+
+function mostrarAnalisis(lineas, titulo = null) {
     const contenedor = document.querySelector("[data-analysis-result]");
     const encabezado = document.querySelector("[data-analysis-title]");
 
     if (encabezado) {
-        encabezado.textContent = titulo;
+        dibujarTitulo(encabezado, titulo);
     }
 
     if (!contenedor) return;
 
     contenedor.innerHTML = "";
 
-    lineas.forEach(texto => {
+    lineas.forEach(linea => {
         const parrafo = document.createElement("p");
         parrafo.className = "analysis-line";
-        parrafo.textContent = texto;
+
+        if (linea !== null && typeof linea === "object" && linea.html !== undefined) {
+            parrafo.innerHTML = linea.html;
+        } else {
+            parrafo.textContent = linea;
+        }
+
         contenedor.appendChild(parrafo);
     });
+}
+
+/**
+ * Línea del dominio: el conjunto en LaTeX con KaTeX y texto plano de reserva.
+ */
+function lineaDominio(latex, textoPlano) {
+    const html = latexAHtml(latex);
+
+    if (html === null) {
+        return `Dominio: ${textoPlano}`;
+    }
+
+    return { html: `Dominio: <span class="conjunto">${html}</span>` };
 }
 
 function lineasDeDominio(informe) {
     switch (informe.estado) {
         case "sin-restricciones":
-            return ["Dominio: ℝ"];
+            return [lineaDominio("\\mathbb{R}", "ℝ")];
         case "vacio":
-            return ["Dominio: ∅ (la función no está definida en ningún punto)."];
-        case "pendiente":
-            return [informe.notas[0]?.mensaje ?? "Dominio: pendiente."];
+            return [
+                lineaDominio("\\emptyset", "∅"),
+                "La función no está definida en ningún punto."
+            ];
         case "no-disponible":
             return ["Dominio: sin datos (el CAS no está disponible)."];
         case "indeterminado":
@@ -721,24 +795,25 @@ function lineasDeDominio(informe) {
     }
 
     const lineas = [];
+    const estructura = estructurarConjunto(
+        informe.condiciones,
+        informe.exclusiones
+    );
 
-    if (informe.conjunto) {
-        lineas.push(`Dominio: ${informe.conjunto}`);
-    } else {
+    if (estructura !== null) {
+        lineas.push(lineaDominio(
+            latexDeConjunto(estructura),
+            informe.conjunto ?? "indeterminado"
+        ));
+    } else if (informe.condiciones.length > 0) {
         // Sin notación de intervalos se muestran las condiciones del CAS.
-        if (informe.condiciones.length > 0) {
-            lineas.push(`Dominio: ${informe.condiciones.join("  o  ")}`);
-        }
+        lineas.push(`Dominio: ${informe.condiciones.join("  o  ")}`);
 
         if (informe.exclusiones.length > 0) {
-            lineas.push(
-                `No está definida en: ${informe.exclusiones.join("  o  ")}`
-            );
+            lineas.push(`Valores excluidos: ${informe.exclusiones.join(", ")}`);
         }
-
-        if (lineas.length === 0) {
-            lineas.push("Dominio: indeterminado.");
-        }
+    } else {
+        lineas.push("Dominio: indeterminado.");
     }
 
     if (informe.sinResolver.length > 0) {

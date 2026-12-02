@@ -196,6 +196,40 @@ function huecosDe(intervalos) {
     return null;
 }
 
+/**
+ * Une intervalos contiguos que comparten la cota y en los que al menos uno la
+ * incluye: [0, 2) + [2, +∞) → [0, +∞). (-∞, 1) + (1, +∞) no se une.
+ */
+function fusionarContiguos(intervalos) {
+    const fusionados = [];
+
+    intervalos.forEach(intervalo => {
+        const anterior = fusionados[fusionados.length - 1];
+
+        const contiguos = anterior
+            && !anterior.punto
+            && !intervalo.punto
+            && anterior.superior !== null
+            && intervalo.inferior !== null
+            && anterior.superior.valor === intervalo.inferior.valor
+            && (anterior.superior.incluido || intervalo.inferior.incluido);
+
+        if (contiguos) {
+            fusionados[fusionados.length - 1] = {
+                punto: null,
+                inferior: anterior.inferior,
+                superior: intervalo.superior
+            };
+
+            return;
+        }
+
+        fusionados.push(intervalo);
+    });
+
+    return fusionados;
+}
+
 function conExclusiones(base, exclusiones) {
     if (exclusiones.length === 0) {
         return base;
@@ -226,7 +260,16 @@ function conExclusiones(base, exclusiones) {
  * Devuelve null si alguna condición no se puede interpretar, para que quien
  * lo use muestre el texto original en lugar de inventar una notación.
  */
-export function formatearConjunto(condiciones, exclusiones = []) {
+/**
+ * Estructura del conjunto, para poder formatearlo en texto o en HTML.
+ *
+ *   { tipo: "recta", exclusiones }
+ *   { tipo: "rectaMenosPuntos", puntos, exclusiones }
+ *   { tipo: "intervalos", intervalos, exclusiones }
+ *
+ * Devuelve null si alguna condición no se puede interpretar.
+ */
+export function estructurarConjunto(condiciones, exclusiones = []) {
     const intervalos = [];
 
     for (const condicion of condiciones) {
@@ -239,20 +282,46 @@ export function formatearConjunto(condiciones, exclusiones = []) {
         intervalos.push(intervalo);
     }
 
-    let base = null;
+    const fusionados = fusionarContiguos(intervalos);
+    const copia = [...exclusiones];
 
-    if (intervalos.length === 1
-        && intervalos[0].punto === null
-        && intervalos[0].inferior === null
-        && intervalos[0].superior === null) {
-        base = "ℝ";
-    } else if (intervalos.length > 0) {
-        const huecos = huecosDe(intervalos);
-
-        base = huecos === null
-            ? intervalos.map(formatearIntervalo).join(" ∪ ")
-            : `ℝ - {${huecos.join(", ")}}`;
+    if (fusionados.length === 0) {
+        return { tipo: "recta", exclusiones: copia };
     }
 
-    return conExclusiones(base, exclusiones);
+    if (fusionados.length === 1
+        && fusionados[0].punto === null
+        && fusionados[0].inferior === null
+        && fusionados[0].superior === null) {
+        return { tipo: "recta", exclusiones: copia };
+    }
+
+    const huecos = huecosDe(fusionados);
+
+    if (huecos !== null) {
+        return { tipo: "rectaMenosPuntos", puntos: huecos, exclusiones: copia };
+    }
+
+    return { tipo: "intervalos", intervalos: fusionados, exclusiones: copia };
+}
+
+function baseDeConjunto(estructura) {
+    switch (estructura.tipo) {
+        case "recta":
+            return "ℝ";
+        case "rectaMenosPuntos":
+            return `ℝ - {${estructura.puntos.join(", ")}}`;
+        default:
+            return estructura.intervalos.map(formatearIntervalo).join(" ∪ ");
+    }
+}
+
+export function formatearConjunto(condiciones, exclusiones = []) {
+    const estructura = estructurarConjunto(condiciones, exclusiones);
+
+    if (estructura === null) {
+        return null;
+    }
+
+    return conExclusiones(baseDeConjunto(estructura), estructura.exclusiones);
 }

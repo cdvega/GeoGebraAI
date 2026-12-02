@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+    estructurarConjunto,
     formatearConjunto,
     interpretarCondicion,
     valorDeSolucion
@@ -96,5 +97,54 @@ test("integra las exclusiones en la notación", () => {
 
 test("devuelve null si una condición no se puede interpretar", () => {
     assert.equal(formatearConjunto(["cos(x) = 0"]), null);
-    assert.equal(formatearConjunto([], []), null);
+    assert.equal(estructurarConjunto(["cos(x) = 0"]), null);
+});
+
+test("un conjunto sin condiciones es la recta real", () => {
+    assert.equal(formatearConjunto([]), "ℝ");
+    assert.deepEqual(estructurarConjunto([]), {
+        tipo: "recta",
+        exclusiones: []
+    });
+});
+
+test("estructura el conjunto para representarlo", () => {
+    assert.deepEqual(estructurarConjunto(["x ≥ 0"]), {
+        tipo: "intervalos",
+        intervalos: [
+            {
+                punto: null,
+                inferior: { valor: "0", incluido: true },
+                superior: null
+            }
+        ],
+        exclusiones: []
+    });
+
+    assert.deepEqual(estructurarConjunto(["x < 1", "x > 1"]), {
+        tipo: "rectaMenosPuntos",
+        puntos: ["1"],
+        exclusiones: []
+    });
+
+    assert.deepEqual(estructurarConjunto(["x ≥ 0"], ["k_{1} π"]), {
+        tipo: "intervalos",
+        intervalos: [
+            {
+                punto: null,
+                inferior: { valor: "0", incluido: true },
+                superior: null
+            }
+        ],
+        exclusiones: ["k_{1} π"]
+    });
+});
+
+test("fusiona intervalos contiguos", () => {
+    assert.equal(formatearConjunto(["0 ≤ x < 2", "x ≥ 2"]), "[0, +∞)");
+    assert.equal(formatearConjunto(["x < 1", "x ≥ 1"]), "ℝ");
+    assert.equal(
+        formatearConjunto(["x < 0", "x ≥ 2"]),
+        "(-∞, 0) ∪ [2, +∞)"
+    );
 });

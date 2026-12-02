@@ -36,7 +36,7 @@ button {
 
 .app-header h1 {
     margin: 0;
-    font-size: 19px;
+    font-size: 18px;
     font-weight: 600;
 }
 
@@ -266,6 +266,13 @@ h2 {
     color: #1f2933;
 }
 
+.analysis-line .conjunto {
+    display: inline-block;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+}
+
 .graph-toolbar {
     height: 54px;
     display: flex;
@@ -314,10 +321,13 @@ h2 {
     font-size: 15px;
 }
 
-.analysis-panel-subtitle {
-    margin: 0 0 12px;
-    font-size: 12px;
-    color: #697586;
+.analysis-panel-title {
+    margin: 0 0 14px;
+    font-family: "Cambria Math", "Times New Roman", Georgia, serif;
+    font-size: 19px;
+    line-height: 1.6;
+    color: #1f2933;
+    overflow-x: auto;
 }
 
 /* Oculta el applet mientras se enciende el CAS: evita el parpadeo de la vista

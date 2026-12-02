@@ -40,6 +40,7 @@ El motor matemático y la representación cubren las **etapas 1 y 2**: interpret
 - GeoGebra Classic Web.
 - API oficial de GeoGebra.
 - `deployggb.js` para integrar GeoGebra en la aplicación.
+- KaTeX (por CDN) para la tipografía matemática del panel de análisis.
 - Visual Studio Code como entorno de desarrollo.
 - Live Server para ejecutar la aplicación localmente.
 - Node.js y `node:test`, solo para ejecutar las pruebas del motor.
@@ -65,6 +66,7 @@ GeoGebraAI/
 │       ├── escenaFunciones.js  representación de las funciones
 │       ├── matematicas/        motor matemático (sin GeoGebra)
 │       ├── analisis/           consultas de análisis delegadas en el CAS
+│       ├── presentacion/       expresiones como HTML matemático
 │       └── geogebra/           puente con la API de GeoGebra
 │
 ├── pruebas/                    pruebas del motor (no se despliegan)
@@ -155,11 +157,18 @@ La conversión angular es necesaria porque la API no ofrece un método documenta
 
 Contiene las consultas de análisis delegadas en GeoGebra:
 
-- `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo.
-- `dominio.js`: decide qué preguntar y en qué orden (una sola consulta con todas las inclusiones unidas por `∧`, más una consulta por cada exclusión), normaliza el conjunto devuelto y produce el informe del dominio.
+- `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo. También convierte las cotas de cada tramo (`x ≥ 0`, `x < 2`) en condiciones.
+- `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos.
 - `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
 
 No calcula nada por su cuenta: la resolución corresponde al CAS.
+
+**presentacion/**
+
+- `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`. Solo formatea: no resuelve ni simplifica.
+- `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`) como un AST de presentación, para poder formatearlo. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
+
+El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
 
 ### 4.3. Carpeta app/src/matematicas/
 
@@ -368,6 +377,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `Solve(<condición1> ∧ <condición2>, x)` combina y simplifica: `(x - 1 ≠ 0) ∧ (x ≥ 0)` → `{0 ≤ x < 1, x > 1}`. | Basta una consulta por función para todo el dominio. |
 | El CAS devuelve desigualdades encadenadas cuando las hay: `{0 ≤ x ≤ 2}`. | El normalizador las acepta tal cual; no se separan. |
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
+| La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
@@ -545,7 +555,7 @@ Derivadas, monotonía y extremos quedan **fuera** de esta etapa salvo que se acu
 
 No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 
-**Estado:** 3.0 (estudio del CAS) y 3.1 (dominio resuelto) implementadas, con `npm test` en verde. La confirmación en el navegador corresponde al usuario. 3.2 (fronteras y límites laterales), 3.3 (asíntotas) y 3.4 (panel definitivo) están pendientes.
+**Estado:** 3.0 (estudio del CAS) y 3.1 (dominio resuelto, incluidas las funciones a trozos) implementadas, con `npm test` en verde. La confirmación en el navegador corresponde al usuario. 3.2 (fronteras y límites laterales), 3.3 (asíntotas) y 3.4 (panel definitivo) están pendientes.
 
 ### 13.4. Reglas específicas de la etapa
 
