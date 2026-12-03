@@ -878,11 +878,13 @@ function showConfiguration() {
     configView.classList.remove("hidden");
     alternarPanelAnalisis(false);
     mostrarAnalisis([]);
+    ajustarAltoPrincipal();
 }
 
 function showGraph() {
     configView.classList.add("hidden");
     graphView.classList.remove("hidden");
+    ajustarAltoPrincipal();
 }
 
 // --------------------------------------------------
@@ -1482,7 +1484,25 @@ document.getElementById("back-to-config").addEventListener(
 // VERSIÓN Y MEDIDAS (TEMPORAL)
 // --------------------------------------------------
 
-const VERSION_APP = "2026-03-12f";
+/**
+ * `main` ocupa la pantalla menos la cabecera. Se calcula en JavaScript porque
+ * el CSS puede llegar cacheado por el servidor: el estilo en línea gana a
+ * cualquier hoja de estilos.
+ */
+function ajustarAltoPrincipal() {
+    const principal = document.querySelector("main");
+    const cabecera = document.querySelector(".app-header");
+
+    if (!principal) return;
+
+    const altoCabecera = cabecera
+        ? cabecera.getBoundingClientRect().height
+        : 0;
+
+    principal.style.height = `${Math.max(0, window.innerHeight - altoCabecera)}px`;
+}
+
+const VERSION_APP = "2026-03-12g";
 
 function textoDeMedidas() {
     const cuerpo = document.body;
@@ -1509,6 +1529,7 @@ function textoDeMedidas() {
         + ` bcss${altoCalculado(cuerpo)}`
         + ` h${alto(cabecera)}`
         + ` m${alto(principal)}`
+        + ` mcss${altoCalculado(principal)}`
         + ` g${alto(grafica)}`
         + ` p${fondo(panel)}`
         + ` vv${Math.round(window.innerHeight)}`;
@@ -1520,7 +1541,7 @@ function nombreCorto(elemento) {
     const id = elemento.id ? `#${elemento.id}` : "";
     const clases = typeof elemento.className === "string"
         && elemento.className.trim() !== ""
-        ? `.${elemento.className.trim().split(/\s+/)[0]}`
+        ? `.${elemento.className.trim().split(/\s+/).join(".")}`
         : "";
 
     return `${elemento.tagName.toLowerCase()}${id}${clases}`;
@@ -1573,4 +1594,9 @@ function mostrarMedidas() {
 // --------------------------------------------------
 
 renderFunctions();
+ajustarAltoPrincipal();
+
+window.addEventListener("resize", ajustarAltoPrincipal);
+window.addEventListener("orientationchange", ajustarAltoPrincipal);
+
 mostrarMedidas();
