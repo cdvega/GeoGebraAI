@@ -9,8 +9,11 @@ html {
 body {
     margin: 0;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
+
+    /* `height: 100%` (con `html { height: 100% }`) en lugar de `100vh`/`100dvh`:
+       esas unidades dependen de cómo resuelva cada versión de iOS el viewport
+       dinámico y dejaban la página más corta que la pantalla. */
+    height: 100%;
     font-family: Arial, sans-serif;
     color: #263445;
     display: flex;

@@ -1482,20 +1482,35 @@ document.getElementById("back-to-config").addEventListener(
 // VERSIÓN Y MEDIDAS (TEMPORAL)
 // --------------------------------------------------
 
-const VERSION_APP = "2026-03-12d";
+const VERSION_APP = "2026-03-12e";
 
 function textoDeMedidas() {
+    const cuerpo = document.body;
+    const cabecera = document.querySelector(".app-header");
+    const principal = document.querySelector("main");
+    const grafica = document.getElementById("graph-view");
+    const panel = document.getElementById("analysis-panel");
+
     const alto = elemento => (elemento
         ? Math.round(elemento.getBoundingClientRect().height)
         : 0);
     const fondo = elemento => (elemento
         ? Math.round(elemento.getBoundingClientRect().bottom)
         : 0);
+    const altoCalculado = elemento => {
+        const valor = elemento ? parseFloat(getComputedStyle(elemento).height) : 0;
+
+        return Number.isFinite(valor) ? Math.round(valor) : 0;
+    };
 
     return `v${VERSION_APP}`
-        + ` m${alto(document.querySelector("main"))}`
-        + ` g${alto(document.getElementById("graph-view"))}`
-        + ` p${fondo(document.getElementById("analysis-panel"))}`
+        + ` dh${document.documentElement.clientHeight}`
+        + ` b${alto(cuerpo)}`
+        + ` bcss${altoCalculado(cuerpo)}`
+        + ` h${alto(cabecera)}`
+        + ` m${alto(principal)}`
+        + ` g${alto(grafica)}`
+        + ` p${fondo(panel)}`
         + ` vv${Math.round(window.innerHeight)}`;
 }
 
