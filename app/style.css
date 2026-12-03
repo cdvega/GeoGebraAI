@@ -91,6 +91,46 @@ h2 {
     font-size: 14px;
 }
 
+.paleta-matematica {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    gap: 6px;
+    margin: 0 0 20px;
+    padding: 8px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    background: white;
+    border: 1px solid #dce1e8;
+    border-radius: 7px;
+    box-shadow: 0 2px 6px rgba(38, 52, 69, 0.06);
+}
+
+.paleta-tecla {
+    flex: none;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid #cbd3dd;
+    border-radius: 6px;
+    background: #f8fafc;
+    font-size: 15px;
+    color: #263445;
+    cursor: pointer;
+}
+
+.paleta-tecla:active {
+    background: #e8f0f9;
+}
+
+@media (pointer: coarse) {
+    .paleta-tecla {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
 .config-messages {
     display: flex;
     flex-direction: column;

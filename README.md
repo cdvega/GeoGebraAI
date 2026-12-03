@@ -88,6 +88,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
 - Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas.
+- Incluye la paleta matemática de la pantalla de configuración, con sus botones de símbolos y funciones.
 
 **app.js**
 
@@ -170,6 +171,7 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 
 - `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`. Solo formatea: no resuelve ni simplifica.
 - `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`, `sqrt(3)`, `√3`, `log(2, x)`) como un AST de presentación, para poder formatearlo. Entiende las funciones que escribe el CAS, de modo que las raíces y los logaritmos se dibujan como tales y no como un símbolo con un número al lado. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
+- `insercion.js`: inserción de texto en un campo a partir de la posición del cursor y de la selección (`insertarTexto`, `borrarAnterior`). Es JS puro con pruebas; lo usa la paleta matemática de la pantalla de configuración, que inserta símbolos y funciones en el campo de expresión activo sin quitarle el foco.
 
 El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
 
@@ -381,6 +383,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | El CAS devuelve desigualdades encadenadas cuando las hay: `{0 ≤ x ≤ 2}`. | El normalizador las acepta tal cual; no se separan. |
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
+| El teclado en pantalla de GeoGebra aparece con `showKeyboardOnFocus` en `auto` (valor por defecto fuera del editor) y se queda abierto sobre la gráfica. | Se fija `showKeyboardOnFocus: false`: el applet no muestra teclado; las expresiones se escriben en la configuración con la paleta matemática. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 

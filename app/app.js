@@ -7,6 +7,7 @@ import { analizarDominio } from "./src/analisis/dominio.js";
 import { estructurarConjunto } from "./src/analisis/conjuntos.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
 import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
+import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -524,6 +525,99 @@ functionsContainer.addEventListener("click", event => {
 });
 
 // --------------------------------------------------
+// PALETA MATEMÁTICA
+// --------------------------------------------------
+
+let ultimoCampoExpresion = null;
+
+functionsContainer.addEventListener("focusin", event => {
+    if (event.target.classList.contains("expression-input")) {
+        ultimoCampoExpresion = event.target;
+    }
+});
+
+/**
+ * Campo de expresión sobre el que actúa la paleta: el último que tuvo el foco
+ * o, si ya no existe, el primero de la pantalla.
+ */
+function campoDeExpresion() {
+    if (ultimoCampoExpresion && document.contains(ultimoCampoExpresion)) {
+        return ultimoCampoExpresion;
+    }
+
+    const primero = functionsContainer.querySelector(".expression-input");
+
+    if (primero) {
+        ultimoCampoExpresion = primero;
+    }
+
+    return primero;
+}
+
+function escribirEnCampo(campo, valor, cursor) {
+    campo.value = valor;
+    campo.focus();
+
+    const posicion = Math.max(0, Math.min(cursor, valor.length));
+
+    campo.setSelectionRange(posicion, posicion);
+
+    // El resto de la aplicación reacciona a «input», igual que al teclear.
+    campo.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function insertarEnExpresion(texto, retroceso = 0) {
+    const campo = campoDeExpresion();
+
+    if (!campo) return;
+
+    const inicio = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? inicio;
+    const resultado = insertarTexto(campo.value, inicio, fin, texto);
+
+    escribirEnCampo(campo, resultado.valor, resultado.cursor - retroceso);
+}
+
+function borrarEnExpresion() {
+    const campo = campoDeExpresion();
+
+    if (!campo) return;
+
+    const inicio = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? inicio;
+    const resultado = borrarAnterior(campo.value, inicio, fin);
+
+    escribirEnCampo(campo, resultado.valor, resultado.cursor);
+}
+
+const paletaMatematica = document.getElementById("paleta-matematica");
+
+if (paletaMatematica) {
+    // El botón no debe llevarse el foco: el cursor se queda en el campo.
+    paletaMatematica.addEventListener("mousedown", event => {
+        if (event.target.closest(".paleta-tecla")) {
+            event.preventDefault();
+        }
+    });
+
+    paletaMatematica.addEventListener("click", event => {
+        const tecla = event.target.closest(".paleta-tecla");
+
+        if (!tecla) return;
+
+        if (tecla.hasAttribute("data-borrar")) {
+            borrarEnExpresion();
+            return;
+        }
+
+        insertarEnExpresion(
+            tecla.dataset.insertar,
+            Number(tecla.dataset.retroceso ?? 0)
+        );
+    });
+}
+
+// --------------------------------------------------
 // VENTANA DE AYUDA
 // --------------------------------------------------
 
@@ -893,6 +987,10 @@ function initializeGeoGebra() {
         showMenuBar: true,
         showResetIcon: true,
         enableRightClick: true,
+
+        // El teclado en pantalla de GeoGebra no tiene sentido aquí: las
+        // funciones se escriben en la configuración, con la paleta matemática.
+        showKeyboardOnFocus: false,
 
         // La aplicación comprueba cada comando y muestra sus propios mensajes:
         // los diálogos modales de GeoGebra solo bloquearían la interfaz.
