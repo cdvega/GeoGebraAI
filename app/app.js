@@ -459,6 +459,8 @@ functionsContainer.addEventListener("input", event => {
 
     if (!func) return;
 
+    actualizarCursor(element);
+
     // Expresión de un tramo
     if (element.classList.contains("piece-expression")) {
         const piece = func.pieces[Number(element.dataset.piece)];
@@ -593,6 +595,8 @@ functionsContainer.addEventListener("focusin", event => {
             && campo.selectionStart === 0 && campo.selectionEnd === 0) {
             campo.setSelectionRange(campo.value.length, campo.value.length);
         }
+
+        actualizarCursor(campo);
     }
 });
 
@@ -624,6 +628,8 @@ function escribirEnCampo(campo, valor, cursor) {
 
     // El resto de la aplicación reacciona a «input», igual que al teclear.
     campo.dispatchEvent(new Event("input", { bubbles: true }));
+
+    actualizarCursor(campo);
 }
 
 /**
@@ -676,6 +682,7 @@ function moverCursorEnExpresion(delta) {
 
     campo.focus();
     campo.setSelectionRange(posicion, posicion);
+    actualizarCursor(campo);
 }
 
 const paletaMatematica = document.getElementById("paleta-matematica");
@@ -734,6 +741,124 @@ if (paletaMatematica) {
         }
     });
 }
+
+// --------------------------------------------------
+// CURSOR VISIBLE (TÁCTIL)
+// --------------------------------------------------
+
+/**
+ * Con un campo `readonly`, iOS no dibuja el cursor. Se superpone una barra en
+ * la posición de `selectionStart`, medida con una copia oculta del texto.
+ */
+let medidorTexto = null;
+const cursoresSinteticos = new WeakMap();
+
+function esCampoEditable(elemento) {
+    return Boolean(elemento) && Boolean(elemento.classList)
+        && (elemento.classList.contains("expression-input")
+            || elemento.classList.contains("interval-input"));
+}
+
+function medidor() {
+    if (!medidorTexto) {
+        medidorTexto = document.createElement("span");
+
+        Object.assign(medidorTexto.style, {
+            position: "absolute",
+            top: "-9999px",
+            left: "-9999px",
+            whiteSpace: "pre",
+            visibility: "hidden"
+        });
+
+        document.body.appendChild(medidorTexto);
+    }
+
+    return medidorTexto;
+}
+
+function anchoDeTexto(campo, texto) {
+    const copia = medidor();
+    const estilo = getComputedStyle(campo);
+
+    copia.style.font = estilo.font;
+    copia.style.letterSpacing = estilo.letterSpacing;
+    copia.textContent = texto;
+
+    return copia.getBoundingClientRect().width;
+}
+
+function cursorDeCampo(campo) {
+    const contenedor = campo.offsetParent ?? campo.parentElement;
+    let cursor = cursoresSinteticos.get(campo);
+
+    if (!cursor || cursor.parentElement !== contenedor) {
+        cursor = document.createElement("span");
+        cursor.className = "cursor-sintetico";
+        cursor.hidden = true;
+        contenedor.appendChild(cursor);
+        cursoresSinteticos.set(campo, cursor);
+    }
+
+    return cursor;
+}
+
+/**
+ * Coloca el cursor sintético en la posición de inserción del campo.
+ */
+function actualizarCursor(campo) {
+    if (!esTactil || !esCampoEditable(campo)
+        || typeof getComputedStyle !== "function") {
+        return;
+    }
+
+    const cursor = cursorDeCampo(campo);
+    const activo = document.activeElement === campo;
+
+    cursor.hidden = !activo;
+
+    if (!activo) {
+        return;
+    }
+
+    const estilo = getComputedStyle(campo);
+    const paddingIzquierda = parseFloat(estilo.paddingLeft) || 0;
+    const paddingSuperior = parseFloat(estilo.paddingTop) || 0;
+    const posicion = campo.selectionStart ?? campo.value.length;
+    const ancho = anchoDeTexto(campo, campo.value.slice(0, posicion));
+
+    cursor.style.left = `${campo.offsetLeft + paddingIzquierda + ancho - campo.scrollLeft}px`;
+    cursor.style.top = `${campo.offsetTop + paddingSuperior}px`;
+    cursor.style.height = `${Math.max(0, campo.clientHeight - 2 * paddingSuperior)}px`;
+}
+
+function ocultarCursor(campo) {
+    const cursor = cursoresSinteticos.get(campo);
+
+    if (cursor) {
+        cursor.hidden = true;
+    }
+}
+
+functionsContainer.addEventListener("focusout", event => {
+    ocultarCursor(event.target);
+});
+
+functionsContainer.addEventListener("click", event => {
+    actualizarCursor(event.target);
+});
+
+functionsContainer.addEventListener("keyup", event => {
+    actualizarCursor(event.target);
+});
+
+functionsContainer.addEventListener("select", event => {
+    actualizarCursor(event.target);
+}, true);
+
+functionsContainer.addEventListener("scroll", event => {
+    actualizarCursor(event.target);
+}, true);
 
 // --------------------------------------------------
 // VENTANA DE AYUDA

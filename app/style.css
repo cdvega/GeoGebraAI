@@ -296,6 +296,7 @@ h2 {
 }
 
 .expression-field {
+    position: relative;
     display: flex;
     align-items: center;
     border: 1px solid #cbd3dd;
@@ -337,6 +338,28 @@ h2 {
     content: attr(data-placeholder);
     color: #9aa4b1;
     pointer-events: none;
+}
+
+/* Cursor sintético: iOS no dibuja el cursor nativo en los campos `readonly`. */
+.cursor-sintetico {
+    position: absolute;
+    width: 2px;
+    border-radius: 1px;
+    background: #2563a6;
+    pointer-events: none;
+    animation: parpadeo 1s steps(2, start) infinite;
+}
+
+@keyframes parpadeo {
+    50% {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .cursor-sintetico {
+        animation: none;
+    }
 }
 
 .analysis-section {
@@ -735,6 +758,7 @@ h2 {
 }
 
 .infinity-controls {
+    position: relative;
     display: flex;
     gap: 5px;
 }
