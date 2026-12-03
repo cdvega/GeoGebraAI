@@ -114,6 +114,11 @@ function renderFunctions() {
                             data-function="${func.id}"
                             placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
                             value="${escapeHTML(func.expression)}"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            spellcheck="false"
+                            enterkeyhint="done"
                         >
                     </div>
                 </div>
@@ -195,6 +200,11 @@ function renderPiece(func, piece, index) {
                     data-piece="${index}"
                     placeholder="Ejemplo: x^2 + 1"
                     value="${escapeHTML(piece.expression)}"
+                    autocorrect="off"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    spellcheck="false"
+                    enterkeyhint="done"
                 >
             </div>
 
@@ -214,6 +224,11 @@ function renderPiece(func, piece, index) {
                             data-piece="${index}"
                             placeholder="Ejemplo: -2"
                             value="${escapeHTML(piece.lower)}"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            spellcheck="false"
+                            enterkeyhint="done"
                         >
 
                         <button type="button"
@@ -252,6 +267,11 @@ function renderPiece(func, piece, index) {
                             data-piece="${index}"
                             placeholder="Ejemplo: 2"
                             value="${escapeHTML(piece.upper)}"
+                            autocorrect="off"
+                            autocapitalize="off"
+                            autocomplete="off"
+                            spellcheck="false"
+                            enterkeyhint="done"
                         >
 
                         <button type="button"
