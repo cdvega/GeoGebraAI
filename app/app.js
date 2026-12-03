@@ -112,6 +112,7 @@ function renderFunctions() {
                             class="expression-input"
                             type="text"
                             inputmode="none"
+                            ${esTactil ? "readonly" : ""}
                             data-function="${func.id}"
                             placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
                             value="${escapeHTML(func.expression)}"
@@ -198,6 +199,7 @@ function renderPiece(func, piece, index) {
                     class="expression-input piece-expression"
                     type="text"
                     inputmode="none"
+                    ${esTactil ? "readonly" : ""}
                     data-function="${func.id}"
                     data-piece="${index}"
                     placeholder="Ejemplo: x^2 + 1"
@@ -221,6 +223,7 @@ function renderPiece(func, piece, index) {
                             class="interval-input"
                             type="text"
                             inputmode="none"
+                            ${esTactil ? "readonly" : ""}
                             aria-label="Límite inferior"
                             data-field="lower"
                             data-function="${func.id}"
@@ -265,6 +268,7 @@ function renderPiece(func, piece, index) {
                             class="interval-input"
                             type="text"
                             inputmode="none"
+                            ${esTactil ? "readonly" : ""}
                             aria-label="Límite superior"
                             data-field="upper"
                             data-function="${func.id}"
@@ -479,6 +483,27 @@ functionsContainer.addEventListener("input", event => {
         if (piece) {
             piece[element.dataset.field] = element.value;
         }
+    }
+});
+
+functionsContainer.addEventListener("keydown", event => {
+    const campo = event.target;
+
+    // En táctil los campos son `readonly` para que no aparezca el teclado del
+    // sistema; este respaldo mantiene operativo un teclado físico (por ejemplo
+    // un iPad con teclado Bluetooth).
+    if (!campo.readOnly) return;
+
+    if (event.key === "Backspace") {
+        event.preventDefault();
+        borrarEnCampo(campo);
+        return;
+    }
+
+    if (event.key.length === 1
+        && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        insertarEnCampo(campo, event.key);
     }
 });
 

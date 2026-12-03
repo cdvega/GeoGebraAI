@@ -98,7 +98,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Entrega la API al módulo principal.
 - Reajusta el applet cuando cambia el tamaño de su contenedor (`ResizeObserver`), no solo el de la ventana: es lo que hace que la gráfica se adapte al plegar el panel o al girar el móvil.
 - La paleta matemática es el teclado en pantalla: tres diseños (123, abc, fn), teclas de cursor (← →) y borrado (⌫), que insertan en la posición del cursor del campo activo.
-- Los campos de expresión y de intervalos llevan `inputmode="none"`: en el móvil no aparece el teclado del sistema (ni su barra de accesorios) y todo se escribe con la paleta. En escritorio el teclado físico sigue funcionando con normalidad.
+- Los campos de expresión y de intervalos llevan `inputmode="none"` y, en dispositivos táctiles, `readonly`: Safari iOS no respeta `inputmode`, así que el `readonly` es lo que garantiza que no aparezcan ni el teclado del sistema ni su barra de accesorios. En el móvil todo se escribe con la paleta; en escritorio el campo es editable y el teclado físico funciona con normalidad. Un respaldo de `keydown` mantiene el teclado físico en tabletas.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - Actúa como punto de entrada de la aplicación.
 
@@ -386,7 +386,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 | El teclado en pantalla de GeoGebra aparece con `showKeyboardOnFocus` en `auto` (valor por defecto fuera del editor) y se queda abierto sobre la gráfica. | Se fija `showKeyboardOnFocus: false`: el applet no muestra teclado; las expresiones se escriben en la configuración con la paleta matemática. |
-| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable, y no se puede ocultar por CSS ni pasando los campos a `contenteditable`. | Los campos llevan `inputmode="none"`: no hay teclado del sistema, así que tampoco hay barra. La escritura se hace con la paleta completa (123 / abc / fn), que además controla el cursor. |
+| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En táctil los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
