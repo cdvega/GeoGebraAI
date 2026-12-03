@@ -1482,7 +1482,7 @@ document.getElementById("back-to-config").addEventListener(
 // VERSIÓN Y MEDIDAS (TEMPORAL)
 // --------------------------------------------------
 
-const VERSION_APP = "2026-03-12c";
+const VERSION_APP = "2026-03-12d";
 
 function textoDeMedidas() {
     const alto = elemento => (elemento

@@ -507,9 +507,10 @@ body > div[id*="keyboard" i] {
 }
 
 @media (max-width: 900px) {
-    #graph-view {
-        position: relative;
-    }
+    /* Aquí no se toca la posición de #graph-view: `.view` ya es `position:
+       absolute` y, por tanto, contenedor de referencia del panel de análisis.
+       Con `position: relative` volvía al flujo, el `inset: 0` de `.view` se
+       ignoraba y la vista se quedaba con el alto de su contenido. */
 
     /* El panel se superpone a la gráfica: no le quita tamaño. */
     .analysis-panel {
