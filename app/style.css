@@ -52,17 +52,16 @@ main {
     flex: 1;
     min-height: 0;
 
-    /* Las vistas son hijos flex, así ocupan el alto disponible de verdad. Con
-       `height: 100%` y este padre sin altura propia, el porcentaje se resolvía
-       como `auto` y la vista de gráfica se quedaba con el alto de su contenido
-       (el panel de análisis no llegaba abajo). */
-    display: flex;
-    flex-direction: column;
+    /* Las vistas se anclan a este contenedor, así ocupan el alto disponible sin
+       depender de porcentajes ni de `flex-basis`: con `height: 100%` sobre un
+       padre sin altura propia, la vista de gráfica se quedaba con el alto de su
+       contenido y el panel de análisis no llegaba abajo. */
+    position: relative;
 }
 
 .view {
-    flex: 1;
-    min-height: 0;
+    position: absolute;
+    inset: 0;
     width: 100%;
 }
 

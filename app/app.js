@@ -1479,7 +1479,60 @@ document.getElementById("back-to-config").addEventListener(
 );
 
 // --------------------------------------------------
+// VERSIÓN Y MEDIDAS (TEMPORAL)
+// --------------------------------------------------
+
+const VERSION_APP = "2026-03-12c";
+
+function textoDeMedidas() {
+    const alto = elemento => (elemento
+        ? Math.round(elemento.getBoundingClientRect().height)
+        : 0);
+    const fondo = elemento => (elemento
+        ? Math.round(elemento.getBoundingClientRect().bottom)
+        : 0);
+
+    return `v${VERSION_APP}`
+        + ` m${alto(document.querySelector("main"))}`
+        + ` g${alto(document.getElementById("graph-view"))}`
+        + ` p${fondo(document.getElementById("analysis-panel"))}`
+        + ` vv${Math.round(window.innerHeight)}`;
+}
+
+function mostrarMedidas() {
+    const placa = document.createElement("div");
+
+    placa.id = "medidas";
+    placa.style.cssText = [
+        "position: fixed",
+        "left: 0",
+        "bottom: 0",
+        "z-index: 99999",
+        "padding: 2px 5px",
+        "background: rgba(17, 17, 17, 0.88)",
+        "color: #7dff7d",
+        "font: 10px/1.3 monospace",
+        "pointer-events: none"
+    ].join(";");
+
+    document.body.appendChild(placa);
+
+    const actualizar = () => {
+        placa.textContent = textoDeMedidas();
+    };
+
+    actualizar();
+
+    ["resize", "orientationchange", "focusin", "click"].forEach(evento => {
+        window.addEventListener(evento, actualizar, true);
+    });
+
+    setInterval(actualizar, 500);
+}
+
+// --------------------------------------------------
 // INICIO
 // --------------------------------------------------
 
 renderFunctions();
+mostrarMedidas();
