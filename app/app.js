@@ -762,6 +762,7 @@ function esCampoEditable(elemento) {
 function medidor() {
     if (!medidorTexto) {
         medidorTexto = document.createElement("span");
+        medidorTexto.className = "medidor-texto";
 
         Object.assign(medidorTexto.style, {
             position: "absolute",
@@ -1319,6 +1320,104 @@ function vigilarCamposDelApplet(contenedor) {
 }
 
 // --------------------------------------------------
+// TECLADO EN PANTALLA DE GEOGEBRA (TÁCTIL)
+// --------------------------------------------------
+
+/**
+ * GeoGebra tiene su propio teclado matemático, distinto del teclado del
+ * sistema, y con el valor `auto` de `showKeyboardOnFocus` se queda abierto
+ * hasta que el usuario lo cierra. No se usa en esta aplicación: las
+ * expresiones se escriben con la paleta matemática.
+ *
+ * Con `perspective: "G"` el teclado se engancha al <body>, fuera de
+ * #geogebra-container, y su nombre de clase no está documentado. Por eso se
+ * reconoce por su contenido: las teclas √ y π solo aparecen en el teclado.
+ */
+function identidad(elemento) {
+    const id = elemento.id ? `#${elemento.id}` : "";
+    const clases = elemento.classList && elemento.classList.length > 0
+        ? `.${Array.from(elemento.classList).join(".")}`
+        : "";
+
+    return `${elemento.tagName.toLowerCase()}${id}${clases}`;
+}
+
+function esNodoPropio(elemento) {
+    const etiquetas = ["HEADER", "MAIN", "DIALOG", "SCRIPT", "STYLE", "LINK"];
+
+    return etiquetas.includes(elemento.tagName)
+        || Boolean(elemento.classList)
+        && (elemento.classList.contains("cursor-sintetico")
+            || elemento.classList.contains("medidor-texto"));
+}
+
+function pareceElTeclado(elemento) {
+    const texto = elemento.textContent || "";
+
+    return texto.includes("√") && texto.includes("π");
+}
+
+function ocultarTecladoDeGeoGebra() {
+    if (!esTactil) return;
+
+    const contenedor = document.getElementById("geogebra-container");
+    const ocultados = [];
+
+    // Primero por nombre: es lo más directo cuando la clase lo delata.
+    document.querySelectorAll('[class*="keyboard" i], [id*="keyboard" i]')
+        .forEach(elemento => {
+            if (elemento === document.body || elemento === document.documentElement) {
+                return;
+            }
+
+            elemento.style.setProperty("display", "none", "important");
+            ocultados.push(identidad(elemento));
+        });
+
+    const revisar = elemento => {
+        if (!elemento || esNodoPropio(elemento)) return;
+        if (contenedor && (elemento === contenedor || elemento.contains(contenedor))) {
+            return;
+        }
+
+        // Elementos ya ocultos o sin caja: nada que hacer.
+        if (elemento.getClientRects().length === 0) return;
+        if (!pareceElTeclado(elemento)) return;
+
+        elemento.style.setProperty("display", "none", "important");
+        ocultados.push(identidad(elemento));
+    };
+
+    Array.from(document.body.children).forEach(hijo => {
+        revisar(hijo);
+
+        // El teclado puede colgar de un contenedor intermedio del applet.
+        Array.from(hijo.children).forEach(revisar);
+    });
+
+    if (contenedor) {
+        Array.from(contenedor.children).forEach(hijo => {
+            revisar(hijo);
+            Array.from(hijo.children).forEach(revisar);
+        });
+    }
+
+    if (ocultados.length > 0) {
+        window.tecladoGeoGebra = ocultados;
+        console.log("Teclado de GeoGebra ocultado:", ocultados);
+    }
+}
+
+// GeoGebra muestra el teclado al enfocar un editor: se revisa después de cada
+// cambio de foco (el teclado puede aparecer con retraso).
+document.addEventListener("focusin", () => {
+    if (!esTactil) return;
+
+    setTimeout(ocultarTecladoDeGeoGebra, 0);
+    setTimeout(ocultarTecladoDeGeoGebra, 300);
+});
+
+// --------------------------------------------------
 // INICIALIZACIÓN DE GEOGEBRA
 // --------------------------------------------------
 
@@ -1336,9 +1435,14 @@ function initializeGeoGebra() {
         showResetIcon: true,
         enableRightClick: true,
 
-        // El teclado en pantalla de GeoGebra no tiene sentido aquí: las
-        // funciones se escriben en la configuración, con la paleta matemática.
-        showKeyboardOnFocus: false,
+        // GeoGebra lee este parámetro como cadena: "false" desactiva el teclado
+        // en pantalla, "auto" (valor por defecto fuera del editor) lo deja
+        // abierto hasta que el usuario lo cierre.
+        showKeyboardOnFocus: "false",
+
+        // Con la vista gráfica sola, el teclado se engancharía al <body>, fuera
+        // del contenedor del applet. Así queda dentro y se puede ocultar.
+        detachKeyboard: true,
 
         // La aplicación comprueba cada comando y muestra sus propios mensajes:
         // los diálogos modales de GeoGebra solo bloquearían la interfaz.
@@ -1366,6 +1470,9 @@ function initializeGeoGebra() {
             if (contenedorApplet) {
                 vigilarCamposDelApplet(contenedorApplet);
             }
+
+            setTimeout(ocultarTecladoDeGeoGebra, 1000);
+            setTimeout(ocultarTecladoDeGeoGebra, 2500);
 
             construirEscenaActual();
             activarCASConAviso(api);
@@ -1449,6 +1556,8 @@ async function activarCASConAviso(api) {
         // GeoGebra enfoca la entrada del CAS al encenderlo: se suelta el foco
         // en cuanto termina, para que iOS cierre el teclado.
         setTimeout(soltarFocoDelApplet, 0);
+        setTimeout(ocultarTecladoDeGeoGebra, 0);
+        setTimeout(ocultarTecladoDeGeoGebra, 500);
     }
 }
 

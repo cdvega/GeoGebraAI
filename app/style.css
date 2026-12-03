@@ -488,6 +488,15 @@ h2 {
     visibility: hidden;
 }
 
+/* El teclado en pantalla de GeoGebra no se usa: las expresiones se escriben en
+   la configuración con la paleta matemática. Con `detachKeyboard: true` cuelga
+   del applet y, sin él, del <body>. Se limita a `div` para no ocultar nunca
+   contenedores propios (main, header, dialog) ni la página entera. */
+div[class*="keyboard" i],
+div[id*="keyboard" i] {
+    display: none !important;
+}
+
 @media (max-width: 900px) {
     #graph-view {
         position: relative;
