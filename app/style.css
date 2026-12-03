@@ -374,26 +374,37 @@ h2 {
 }
 
 @media (max-width: 900px) {
-    .graph-layout {
-        flex-direction: column;
+    #graph-view {
+        position: relative;
     }
 
+    /* El panel se superpone a la gráfica: no le quita tamaño. */
     .analysis-panel {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 50;
         width: 100%;
         flex: none;
-        height: 64px;
+        height: 60%;
+        max-height: calc(100% - 54px);
         padding: 8px 14px;
         border-left: 0;
         border-top: 1px solid #dce1e8;
+        border-radius: 10px 10px 0 0;
+        box-shadow: 0 -6px 18px rgba(38, 52, 69, 0.18);
+        transform: translateY(calc(100% - 64px));
+        transition: transform 0.22s ease;
     }
 
-    /* Plegado: solo se ve la cabecera con el botón. */
+    /* Plegado: solo se ve la franja de la cabecera. */
     .analysis-panel:not(.abierto) .analysis-panel-body {
         display: none;
     }
 
     .analysis-panel.abierto {
-        height: 60%;
+        transform: translateY(0);
         padding-bottom: calc(14px + env(safe-area-inset-bottom));
     }
 
@@ -403,6 +414,12 @@ h2 {
 
     .analysis-panel-title {
         font-size: 17px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .analysis-panel {
+        transition: none;
     }
 }
 

@@ -104,7 +104,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Controla la presentación visual de la aplicación.
 - Define las dimensiones y distribución de los elementos.
 - Gestiona el espacio ocupado por GeoGebra.
-- Distribuye la vista gráfica en dos columnas en escritorio y, en pantallas estrechas (≤ 900 px), deja el panel como una franja inferior plegable que se despliega con «Ver».
+- Distribuye la vista gráfica en dos columnas en escritorio y, en pantallas estrechas (≤ 900 px), deja el panel como un cajón inferior que **se superpone** a la gráfica (no la redimensiona): plegado muestra solo su cabecera y se despliega al pulsar «Ver».
 - Usa `100dvh` y `env(safe-area-inset-*)` para adaptarse al navegador móvil (barra de URL, notch y barra inferior) y objetivos táctiles de 44 px en dispositivos de puntero grueso.
 
 ### 4.2. Carpeta app/src/
