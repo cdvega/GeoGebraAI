@@ -12,6 +12,8 @@ const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
 const functionsContainer = document.getElementById("functions-container");
 const countSelector = document.getElementById("function-count");
+const panelAnalisis = document.getElementById("analysis-panel");
+const botonAnalisis = document.getElementById("toggle-analysis");
 
 let functions = [createFunction(1)];
 let appletCreated = false;
@@ -536,6 +538,7 @@ document.getElementById("close-help").addEventListener("click", () => {
 function showConfiguration() {
     graphView.classList.add("hidden");
     configView.classList.remove("hidden");
+    alternarPanelAnalisis(false);
     mostrarAnalisis([]);
 }
 
@@ -620,6 +623,28 @@ function construirEscenaActual() {
 
         showConfiguration();
     }
+}
+
+// --------------------------------------------------
+// PANEL DE ANÁLISIS (MÓVIL)
+// --------------------------------------------------
+
+/**
+ * Pliega o despliega el panel de análisis en pantallas estrechas. En
+ * escritorio el panel está siempre visible y el botón no se muestra.
+ */
+function alternarPanelAnalisis(abrir) {
+    if (!panelAnalisis || !botonAnalisis) {
+        return;
+    }
+
+    const abierto = typeof abrir === "boolean"
+        ? abrir
+        : !panelAnalisis.classList.contains("abierto");
+
+    panelAnalisis.classList.toggle("abierto", abierto);
+    botonAnalisis.setAttribute("aria-expanded", String(abierto));
+    botonAnalisis.textContent = abierto ? "Ocultar ▼" : "Ver ▲";
 }
 
 // --------------------------------------------------
@@ -897,6 +922,44 @@ function initializeGeoGebra() {
 
     const applet = new GGBApplet(parameters, true);
     applet.inject("geogebra-container");
+
+    const contenedor = document.getElementById("geogebra-container");
+
+    if (contenedor) {
+        vigilarTamanoDelApplet(contenedor);
+    }
+}
+
+/**
+ * GeoGebra se reajusta con los cambios de tamaño de la ventana, pero no cuando
+ * solo cambia su contenedor (al plegar el panel de análisis o al girar el
+ * móvil). Este observador avisa a la ventana para que recalcule la vista.
+ */
+function vigilarTamanoDelApplet(contenedor) {
+    if (typeof ResizeObserver !== "function") {
+        return;
+    }
+
+    let ancho = contenedor.clientWidth;
+    let alto = contenedor.clientHeight;
+
+    const observador = new ResizeObserver(entradas => {
+        const caja = entradas[0]?.contentRect;
+
+        if (!caja) return;
+
+        if (Math.abs(caja.width - ancho) < 2
+            && Math.abs(caja.height - alto) < 2) {
+            return;
+        }
+
+        ancho = caja.width;
+        alto = caja.height;
+
+        window.dispatchEvent(new Event("resize"));
+    });
+
+    observador.observe(contenedor);
 }
 
 // --------------------------------------------------
@@ -941,6 +1004,12 @@ document.getElementById("show-graph").addEventListener(
     "click",
     representarConfiguracion
 );
+
+if (botonAnalisis) {
+    botonAnalisis.addEventListener("click", () => {
+        alternarPanelAnalisis();
+    });
+}
 
 document.getElementById("back-to-config").addEventListener(
     "click",

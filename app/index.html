@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Descartes</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
     <link rel="stylesheet" href="./style.css">
@@ -56,10 +56,25 @@
             <div class="graph-layout">
                 <div id="geogebra-container" class="geogebra-container"></div>
 
-                <aside class="analysis-panel">
-                    <h2>Análisis matemático</h2>
-                    <p class="analysis-panel-title formula" data-analysis-title></p>
-                    <div data-analysis-result></div>
+                <aside id="analysis-panel" class="analysis-panel">
+                    <div class="analysis-panel-header">
+                        <h2>Análisis matemático</h2>
+
+                        <button
+                            type="button"
+                            id="toggle-analysis"
+                            class="analysis-toggle"
+                            aria-expanded="false"
+                            aria-controls="analysis-panel-body"
+                        >
+                            Ver ▲
+                        </button>
+                    </div>
+
+                    <div id="analysis-panel-body" class="analysis-panel-body">
+                        <p class="analysis-panel-title" data-analysis-title></p>
+                        <div data-analysis-result></div>
+                    </div>
                 </aside>
             </div>
         </section>

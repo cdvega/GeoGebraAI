@@ -87,7 +87,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga la biblioteca oficial `deployggb.js`.
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
-- Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis.
+- Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas.
 
 **app.js**
 
@@ -95,6 +95,8 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Inicializa GeoGebra mediante `GGBApplet`.
 - Recibe el objeto API cuando GeoGebra termina de cargar.
 - Entrega la API al módulo principal.
+- Reajusta el applet cuando cambia el tamaño de su contenedor (`ResizeObserver`), no solo el de la ventana: es lo que hace que la gráfica se adapte al plegar el panel o al girar el móvil.
+- Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - Actúa como punto de entrada de la aplicación.
 
 **style.css**
@@ -102,7 +104,8 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Controla la presentación visual de la aplicación.
 - Define las dimensiones y distribución de los elementos.
 - Gestiona el espacio ocupado por GeoGebra.
-- Distribuye la vista gráfica en dos columnas (applet y panel de análisis) y las apila en pantallas estrechas.
+- Distribuye la vista gráfica en dos columnas en escritorio y, en pantallas estrechas (≤ 900 px), deja el panel como una franja inferior plegable que se despliega con «Ver».
+- Usa `100dvh` y `env(safe-area-inset-*)` para adaptarse al navegador móvil (barra de URL, notch y barra inferior) y objetivos táctiles de 44 px en dispositivos de puntero grueso.
 
 ### 4.2. Carpeta app/src/
 
