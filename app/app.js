@@ -617,6 +617,36 @@ if (paletaMatematica) {
     });
 }
 
+/**
+ * Mantiene la paleta pegada al borde inferior del área visible. Con el teclado
+ * del sistema abierto, iOS desplaza el viewport visual y un elemento fijo se
+ * quedaría fuera de la pantalla; `visualViewport` da la posición real.
+ */
+function ajustarPaleta() {
+    if (!paletaMatematica) return;
+
+    const vv = window.visualViewport;
+
+    if (!vv) return;
+
+    const alto = paletaMatematica.offsetHeight || 56;
+
+    paletaMatematica.style.bottom = "auto";
+    paletaMatematica.style.top = `${vv.offsetTop + vv.height - alto}px`;
+    paletaMatematica.style.left = `${vv.offsetLeft}px`;
+    paletaMatematica.style.width = `${vv.width}px`;
+}
+
+if (paletaMatematica) {
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", ajustarPaleta);
+        window.visualViewport.addEventListener("scroll", ajustarPaleta);
+    }
+
+    window.addEventListener("resize", ajustarPaleta);
+    ajustarPaleta();
+}
+
 // --------------------------------------------------
 // VENTANA DE AYUDA
 // --------------------------------------------------
