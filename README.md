@@ -98,6 +98,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Entrega la API al módulo principal.
 - Reajusta el applet cuando cambia el tamaño de su contenedor (`ResizeObserver`), no solo el de la ventana: es lo que hace que la gráfica se adapte al plegar el panel o al girar el móvil.
 - Mantiene la paleta matemática pegada al borde inferior del área visible con `visualViewport`, para que no se pierda cuando iOS desplaza la vista al abrir el teclado.
+- Los campos de expresión y de intervalos son `contenteditable`: así Safari iOS no muestra su barra de accesorios (↑ ↓ ✓) sobre el teclado. El valor se lee de `textContent` y el cursor se maneja con `Range` (`seleccionDe`, `colocarCursor`).
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - Actúa como punto de entrada de la aplicación.
 
@@ -386,6 +387,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 | El teclado en pantalla de GeoGebra aparece con `showKeyboardOnFocus` en `auto` (valor por defecto fuera del editor) y se queda abierto sobre la gráfica. | Se fija `showKeyboardOnFocus: false`: el applet no muestra teclado; las expresiones se escriben en la configuración con la paleta matemática. |
 | En iOS, al enfocar un campo el **viewport visual** se desplaza y un elemento `position: fixed` se sale de la pantalla (por eso la paleta «desaparecía» al abrir el teclado). | La paleta se recoloca con `window.visualViewport` (`resize` y `scroll`) para quedar pegada al borde inferior del área visible. |
+| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado cuando el foco está en un `<input>`, y no se puede ocultar por CSS. | Los campos son `contenteditable` (no son controles de formulario): la barra desaparece y el cursor se gestiona con `Range`. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 

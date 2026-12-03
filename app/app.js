@@ -94,7 +94,7 @@ function renderFunctions() {
                 <div class="function-expression"
                      ${func.type === "normal" ? "" : "hidden"}>
 
-                    <label class="field-label" for="expression-${func.id}">
+                    <label class="field-label" id="etiqueta-expression-${func.id}">
                         Expresión matemática
                         <button type="button"
                             class="help-button"
@@ -107,19 +107,20 @@ function renderFunctions() {
                     <div class="expression-field">
                         <span class="expression-prefix">y =</span>
 
-                        <input
+                        <div
                             id="expression-${func.id}"
                             class="expression-input"
-                            type="text"
+                            contenteditable="true"
+                            role="textbox"
+                            aria-multiline="false"
+                            aria-labelledby="etiqueta-expression-${func.id}"
                             data-function="${func.id}"
-                            placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
-                            value="${escapeHTML(func.expression)}"
+                            data-placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                            enterkeyhint="done"
-                        >
+                        >${escapeHTML(func.expression)}</div>
                     </div>
                 </div>
 
@@ -179,7 +180,7 @@ function renderPiece(func, piece, index) {
                 ` : ""}
             </div>
 
-            <label class="field-label">
+            <label class="field-label" id="etiqueta-piece-${func.id}-${index}">
                 Expresión
 
                 <button type="button"
@@ -193,19 +194,20 @@ function renderPiece(func, piece, index) {
             <div class="expression-field">
                 <span class="expression-prefix">y =</span>
 
-                <input
+                <div
                     class="expression-input piece-expression"
-                    type="text"
+                    contenteditable="true"
+                    role="textbox"
+                    aria-multiline="false"
+                    aria-labelledby="etiqueta-piece-${func.id}-${index}"
                     data-function="${func.id}"
                     data-piece="${index}"
-                    placeholder="Ejemplo: x^2 + 1"
-                    value="${escapeHTML(piece.expression)}"
+                    data-placeholder="Ejemplo: x^2 + 1"
                     autocorrect="off"
                     autocapitalize="off"
                     autocomplete="off"
                     spellcheck="false"
-                    enterkeyhint="done"
-                >
+                >${escapeHTML(piece.expression)}</div>
             </div>
 
             <div class="interval-fields">
@@ -216,20 +218,21 @@ function renderPiece(func, piece, index) {
                     </label>
 
                     <div class="infinity-controls">
-                        <input
+                        <div
                             class="interval-input"
-                            type="text"
+                            contenteditable="true"
+                            role="textbox"
+                            aria-multiline="false"
+                            aria-label="Límite inferior"
                             data-field="lower"
                             data-function="${func.id}"
                             data-piece="${index}"
-                            placeholder="Ejemplo: -2"
-                            value="${escapeHTML(piece.lower)}"
+                            data-placeholder="Ejemplo: -2"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                            enterkeyhint="done"
-                        >
+                        >${escapeHTML(piece.lower)}</div>
 
                         <button type="button"
                             class="infinity-button"
@@ -259,20 +262,21 @@ function renderPiece(func, piece, index) {
                     </label>
 
                     <div class="infinity-controls">
-                        <input
+                        <div
                             class="interval-input"
-                            type="text"
+                            contenteditable="true"
+                            role="textbox"
+                            aria-multiline="false"
+                            aria-label="Límite superior"
                             data-field="upper"
                             data-function="${func.id}"
                             data-piece="${index}"
-                            placeholder="Ejemplo: 2"
-                            value="${escapeHTML(piece.upper)}"
+                            data-placeholder="Ejemplo: 2"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                            enterkeyhint="done"
-                        >
+                        >${escapeHTML(piece.upper)}</div>
 
                         <button type="button"
                             class="infinity-button"
@@ -426,7 +430,7 @@ functionsContainer.addEventListener("change", event => {
         return;
     }
 
-    // Datos de los tramos
+    // Datos de los tramos: casillas de los extremos del intervalo
     if (element.dataset.piece !== undefined) {
         const piece = func.pieces[Number(element.dataset.piece)];
 
@@ -435,9 +439,7 @@ functionsContainer.addEventListener("change", event => {
         const field = element.dataset.field;
 
         if (field) {
-            piece[field] = element.type === "checkbox"
-                ? element.checked
-                : element.value;
+            piece[field] = element.checked;
         }
     }
 });
@@ -445,6 +447,23 @@ functionsContainer.addEventListener("change", event => {
 // --------------------------------------------------
 // ESCRITURA EN LOS CAMPOS
 // --------------------------------------------------
+
+/**
+ * Valor de un campo editable. Los campos son `contenteditable` —así iOS no
+ * muestra su barra de accesorios— y por eso el texto se lee de `textContent`.
+ */
+function leerCampo(campo) {
+    return campo.textContent ?? "";
+}
+
+/**
+ * Deja el campo sin nodos cuando está vacío, para que se vea el marcador.
+ */
+function limpiarSiVacio(campo) {
+    if (leerCampo(campo) === "" && campo.innerHTML !== "") {
+        campo.innerHTML = "";
+    }
+}
 
 functionsContainer.addEventListener("input", event => {
     const element = event.target;
@@ -459,15 +478,20 @@ functionsContainer.addEventListener("input", event => {
         const piece = func.pieces[Number(element.dataset.piece)];
 
         if (piece) {
-            piece.expression = element.value;
+            piece.expression = leerCampo(element);
         }
+
+        limpiarSiVacio(element);
 
         return;
     }
 
     // Expresión de una función normal
     if (element.classList.contains("expression-input")) {
-        func.expression = element.value;
+        func.expression = leerCampo(element);
+
+        limpiarSiVacio(element);
+
         return;
     }
 
@@ -476,8 +500,41 @@ functionsContainer.addEventListener("input", event => {
         const piece = func.pieces[Number(element.dataset.piece)];
 
         if (piece) {
-            piece[element.dataset.field] = element.value;
+            piece[element.dataset.field] = leerCampo(element);
         }
+
+        limpiarSiVacio(element);
+    }
+});
+
+functionsContainer.addEventListener("keydown", event => {
+    const campo = event.target;
+    const editable = campo.classList.contains("expression-input")
+        || campo.classList.contains("interval-input");
+
+    if (!editable) return;
+
+    // Enter no debe introducir saltos de línea: cierra el teclado.
+    if (event.key === "Enter") {
+        event.preventDefault();
+        campo.blur();
+    }
+});
+
+functionsContainer.addEventListener("paste", event => {
+    const campo = event.target;
+    const editable = campo.classList.contains("expression-input")
+        || campo.classList.contains("interval-input");
+
+    if (!editable) return;
+
+    // Solo se pega texto plano: el campo guarda texto, no marcado.
+    event.preventDefault();
+
+    const texto = event.clipboardData?.getData("text") ?? "";
+
+    if (texto.trim() !== "") {
+        insertarEnCampo(campo, texto.replace(/\s+/g, " "));
     }
 });
 
@@ -551,8 +608,11 @@ functionsContainer.addEventListener("click", event => {
 let ultimoCampoExpresion = null;
 
 functionsContainer.addEventListener("focusin", event => {
-    if (event.target.classList.contains("expression-input")) {
-        ultimoCampoExpresion = event.target;
+    const campo = event.target;
+
+    if (campo.classList.contains("expression-input")
+        || campo.classList.contains("interval-input")) {
+        ultimoCampoExpresion = campo;
     }
 });
 
@@ -574,40 +634,119 @@ function campoDeExpresion() {
     return primero;
 }
 
+/**
+ * Posición de la selección como índices dentro del texto del campo.
+ */
+function seleccionDe(campo) {
+    const longitud = leerCampo(campo).length;
+    const seleccion = window.getSelection();
+
+    if (!seleccion || seleccion.rangeCount === 0) {
+        return { inicio: longitud, fin: longitud };
+    }
+
+    const rango = seleccion.getRangeAt(0);
+
+    if (!campo.contains(rango.startContainer)
+        || !campo.contains(rango.endContainer)) {
+        return { inicio: longitud, fin: longitud };
+    }
+
+    const medida = document.createRange();
+
+    medida.selectNodeContents(campo);
+    medida.setEnd(rango.startContainer, rango.startOffset);
+
+    const inicio = medida.toString().length;
+
+    medida.setEnd(rango.endContainer, rango.endOffset);
+
+    return { inicio, fin: medida.toString().length };
+}
+
+/**
+ * Coloca el cursor en un índice del texto del campo.
+ */
+function colocarCursor(campo, indice) {
+    const rango = document.createRange();
+    const objetivo = Math.max(0, Math.min(indice, leerCampo(campo).length));
+    let recorrido = 0;
+    let colocado = false;
+
+    const recorrer = nodo => {
+        if (colocado) return;
+
+        if (nodo.nodeType === Node.TEXT_NODE) {
+            const longitud = nodo.textContent.length;
+
+            if (recorrido + longitud >= objetivo) {
+                rango.setStart(nodo, objetivo - recorrido);
+                colocado = true;
+                return;
+            }
+
+            recorrido += longitud;
+            return;
+        }
+
+        nodo.childNodes.forEach(recorrer);
+    };
+
+    campo.childNodes.forEach(recorrer);
+
+    if (colocado) {
+        rango.collapse(true);
+    } else {
+        rango.selectNodeContents(campo);
+        rango.collapse(false);
+    }
+
+    const seleccion = window.getSelection();
+
+    seleccion.removeAllRanges();
+    seleccion.addRange(rango);
+}
+
 function escribirEnCampo(campo, valor, cursor) {
-    campo.value = valor;
+    campo.textContent = valor;
     campo.focus();
-
-    const posicion = Math.max(0, Math.min(cursor, valor.length));
-
-    campo.setSelectionRange(posicion, posicion);
+    colocarCursor(campo, cursor);
 
     // El resto de la aplicación reacciona a «input», igual que al teclear.
     campo.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/**
+ * Inserta en un campo concreto, en la posición del cursor.
+ */
+function insertarEnCampo(campo, texto, retroceso = 0) {
+    const { inicio, fin } = seleccionDe(campo);
+    const resultado = insertarTexto(leerCampo(campo), inicio, fin, texto);
+
+    escribirEnCampo(campo, resultado.valor, resultado.cursor - retroceso);
+}
+
 function insertarEnExpresion(texto, retroceso = 0) {
     const campo = campoDeExpresion();
 
-    if (!campo) return;
+    if (campo) {
+        insertarEnCampo(campo, texto, retroceso);
+    }
+}
 
-    const inicio = campo.selectionStart ?? campo.value.length;
-    const fin = campo.selectionEnd ?? inicio;
-    const resultado = insertarTexto(campo.value, inicio, fin, texto);
+function borrarEnCampo(campo) {
+    const { inicio, fin } = seleccionDe(campo);
+    const resultado = borrarAnterior(leerCampo(campo), inicio, fin);
 
-    escribirEnCampo(campo, resultado.valor, resultado.cursor - retroceso);
+    escribirEnCampo(campo, resultado.valor, resultado.cursor);
 }
 
 function borrarEnExpresion() {
     const campo = campoDeExpresion();
 
-    if (!campo) return;
-
-    const inicio = campo.selectionStart ?? campo.value.length;
-    const fin = campo.selectionEnd ?? inicio;
-    const resultado = borrarAnterior(campo.value, inicio, fin);
-
-    escribirEnCampo(campo, resultado.valor, resultado.cursor);
+    if (campo) {
+        borrarEnCampo(campo);
+    }
 }
 
 const paletaMatematica = document.getElementById("paleta-matematica");
