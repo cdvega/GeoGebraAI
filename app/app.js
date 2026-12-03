@@ -1479,79 +1479,7 @@ document.getElementById("back-to-config").addEventListener(
 );
 
 // --------------------------------------------------
-// DIAGNÓSTICO (TEMPORAL)
-// --------------------------------------------------
-
-const VERSION_DIAGNOSTICO = "2026-03-12a";
-
-function descripcionDeElemento(elemento) {
-    if (!elemento) return "—";
-
-    const id = elemento.id ? `#${elemento.id}` : "";
-    const clases = typeof elemento.className === "string"
-        && elemento.className.trim() !== ""
-        ? `.${elemento.className.trim().replace(/\s+/g, ".")}`
-        : "";
-    const soloLectura = elemento.readOnly ? "[readonly]" : "";
-
-    return `${elemento.tagName.toLowerCase()}${id}${clases}${soloLectura}`;
-}
-
-function lineaDeDiagnostico() {
-    const activo = document.activeElement;
-    const config = document.getElementById("config-view");
-    const grafica = document.getElementById("graph-view");
-    const vista = window.visualViewport;
-    const display = elemento => (elemento ? getComputedStyle(elemento).display : "—");
-    const caja = config ? config.getBoundingClientRect() : null;
-    const posicion = caja
-        ? ` (y ${Math.round(caja.top)}, h ${Math.round(caja.height)})`
-        : "";
-
-    return `v ${VERSION_DIAGNOSTICO} · táctil ${esTactil ? "sí" : "no"}`
-        + ` · foco ${descripcionDeElemento(activo)}`
-        + ` · config ${display(config)}${posicion}`
-        + ` · gráfica ${display(grafica)}`
-        + ` · vv ${vista ? Math.round(vista.height) : "—"}/${Math.round(window.innerHeight)}`
-        + ` · scroll ${Math.round(window.scrollY)}`;
-}
-
-function mostrarDiagnostico() {
-    const barra = document.createElement("div");
-
-    barra.id = "diagnostico";
-    barra.style.cssText = [
-        "position: fixed",
-        "top: 0",
-        "left: 0",
-        "right: 0",
-        "z-index: 99999",
-        "padding: 4px 6px",
-        "background: rgba(17, 17, 17, 0.92)",
-        "color: #7dff7d",
-        "font: 11px/1.35 monospace",
-        "word-break: break-all",
-        "pointer-events: none"
-    ].join(";");
-
-    document.body.appendChild(barra);
-
-    const actualizar = () => {
-        barra.textContent = lineaDeDiagnostico();
-    };
-
-    actualizar();
-
-    ["focusin", "focusout", "resize", "scroll"].forEach(evento => {
-        document.addEventListener(evento, actualizar, true);
-    });
-
-    setInterval(actualizar, 500);
-}
-
-// --------------------------------------------------
 // INICIO
 // --------------------------------------------------
 
 renderFunctions();
-mostrarDiagnostico();

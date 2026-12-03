@@ -51,11 +51,19 @@ button {
 main {
     flex: 1;
     min-height: 0;
+
+    /* Las vistas son hijos flex, así ocupan el alto disponible de verdad. Con
+       `height: 100%` y este padre sin altura propia, el porcentaje se resolvía
+       como `auto` y la vista de gráfica se quedaba con el alto de su contenido
+       (el panel de análisis no llegaba abajo). */
+    display: flex;
+    flex-direction: column;
 }
 
 .view {
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    height: 100%;
 }
 
 #graph-view {
