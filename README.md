@@ -88,7 +88,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
 - Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas.
-- Incluye la paleta matemática de la pantalla de configuración, con sus botones de símbolos y funciones.
+- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn).
 
 **app.js**
 
@@ -97,8 +97,8 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Recibe el objeto API cuando GeoGebra termina de cargar.
 - Entrega la API al módulo principal.
 - Reajusta el applet cuando cambia el tamaño de su contenedor (`ResizeObserver`), no solo el de la ventana: es lo que hace que la gráfica se adapte al plegar el panel o al girar el móvil.
-- Mantiene la paleta matemática pegada al borde inferior del área visible con `visualViewport`, para que no se pierda cuando iOS desplaza la vista al abrir el teclado.
-- Los campos de expresión y de intervalos son `contenteditable`: así Safari iOS no muestra su barra de accesorios (↑ ↓ ✓) sobre el teclado. El valor se lee de `textContent` y el cursor se maneja con `Range` (`seleccionDe`, `colocarCursor`).
+- La paleta matemática es el teclado en pantalla: tres diseños (123, abc, fn), teclas de cursor (← →) y borrado (⌫), que insertan en la posición del cursor del campo activo.
+- Los campos de expresión y de intervalos llevan `inputmode="none"`: en el móvil no aparece el teclado del sistema (ni su barra de accesorios) y todo se escribe con la paleta. En escritorio el teclado físico sigue funcionando con normalidad.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - Actúa como punto de entrada de la aplicación.
 
@@ -386,8 +386,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 | El teclado en pantalla de GeoGebra aparece con `showKeyboardOnFocus` en `auto` (valor por defecto fuera del editor) y se queda abierto sobre la gráfica. | Se fija `showKeyboardOnFocus: false`: el applet no muestra teclado; las expresiones se escriben en la configuración con la paleta matemática. |
-| En iOS, al enfocar un campo el **viewport visual** se desplaza y un elemento `position: fixed` se sale de la pantalla (por eso la paleta «desaparecía» al abrir el teclado). | La paleta se recoloca con `window.visualViewport` (`resize` y `scroll`) para quedar pegada al borde inferior del área visible. |
-| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado cuando el foco está en un `<input>`, y no se puede ocultar por CSS. | Los campos son `contenteditable` (no son controles de formulario): la barra desaparece y el cursor se gestiona con `Range`. |
+| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable, y no se puede ocultar por CSS ni pasando los campos a `contenteditable`. | Los campos llevan `inputmode="none"`: no hay teclado del sistema, así que tampoco hay barra. La escritura se hace con la paleta completa (123 / abc / fn), que además controla el cursor. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 

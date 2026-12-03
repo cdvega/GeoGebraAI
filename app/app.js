@@ -94,7 +94,7 @@ function renderFunctions() {
                 <div class="function-expression"
                      ${func.type === "normal" ? "" : "hidden"}>
 
-                    <label class="field-label" id="etiqueta-expression-${func.id}">
+                    <label class="field-label" for="expression-${func.id}">
                         Expresión matemática
                         <button type="button"
                             class="help-button"
@@ -107,20 +107,19 @@ function renderFunctions() {
                     <div class="expression-field">
                         <span class="expression-prefix">y =</span>
 
-                        <div
+                        <input
                             id="expression-${func.id}"
                             class="expression-input"
-                            contenteditable="true"
-                            role="textbox"
-                            aria-multiline="false"
-                            aria-labelledby="etiqueta-expression-${func.id}"
+                            type="text"
+                            inputmode="none"
                             data-function="${func.id}"
-                            data-placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
+                            placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
+                            value="${escapeHTML(func.expression)}"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                        >${escapeHTML(func.expression)}</div>
+                        >
                     </div>
                 </div>
 
@@ -180,7 +179,7 @@ function renderPiece(func, piece, index) {
                 ` : ""}
             </div>
 
-            <label class="field-label" id="etiqueta-piece-${func.id}-${index}">
+            <label class="field-label" for="piece-expression-${func.id}-${index}">
                 Expresión
 
                 <button type="button"
@@ -194,20 +193,20 @@ function renderPiece(func, piece, index) {
             <div class="expression-field">
                 <span class="expression-prefix">y =</span>
 
-                <div
+                <input
+                    id="piece-expression-${func.id}-${index}"
                     class="expression-input piece-expression"
-                    contenteditable="true"
-                    role="textbox"
-                    aria-multiline="false"
-                    aria-labelledby="etiqueta-piece-${func.id}-${index}"
+                    type="text"
+                    inputmode="none"
                     data-function="${func.id}"
                     data-piece="${index}"
-                    data-placeholder="Ejemplo: x^2 + 1"
+                    placeholder="Ejemplo: x^2 + 1"
+                    value="${escapeHTML(piece.expression)}"
                     autocorrect="off"
                     autocapitalize="off"
                     autocomplete="off"
                     spellcheck="false"
-                >${escapeHTML(piece.expression)}</div>
+                >
             </div>
 
             <div class="interval-fields">
@@ -218,21 +217,21 @@ function renderPiece(func, piece, index) {
                     </label>
 
                     <div class="infinity-controls">
-                        <div
+                        <input
                             class="interval-input"
-                            contenteditable="true"
-                            role="textbox"
-                            aria-multiline="false"
+                            type="text"
+                            inputmode="none"
                             aria-label="Límite inferior"
                             data-field="lower"
                             data-function="${func.id}"
                             data-piece="${index}"
-                            data-placeholder="Ejemplo: -2"
+                            placeholder="Ejemplo: -2"
+                            value="${escapeHTML(piece.lower)}"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                        >${escapeHTML(piece.lower)}</div>
+                        >
 
                         <button type="button"
                             class="infinity-button"
@@ -262,21 +261,21 @@ function renderPiece(func, piece, index) {
                     </label>
 
                     <div class="infinity-controls">
-                        <div
+                        <input
                             class="interval-input"
-                            contenteditable="true"
-                            role="textbox"
-                            aria-multiline="false"
+                            type="text"
+                            inputmode="none"
                             aria-label="Límite superior"
                             data-field="upper"
                             data-function="${func.id}"
                             data-piece="${index}"
-                            data-placeholder="Ejemplo: 2"
+                            placeholder="Ejemplo: 2"
+                            value="${escapeHTML(piece.upper)}"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
                             spellcheck="false"
-                        >${escapeHTML(piece.upper)}</div>
+                        >
 
                         <button type="button"
                             class="infinity-button"
@@ -448,23 +447,6 @@ functionsContainer.addEventListener("change", event => {
 // ESCRITURA EN LOS CAMPOS
 // --------------------------------------------------
 
-/**
- * Valor de un campo editable. Los campos son `contenteditable` —así iOS no
- * muestra su barra de accesorios— y por eso el texto se lee de `textContent`.
- */
-function leerCampo(campo) {
-    return campo.textContent ?? "";
-}
-
-/**
- * Deja el campo sin nodos cuando está vacío, para que se vea el marcador.
- */
-function limpiarSiVacio(campo) {
-    if (leerCampo(campo) === "" && campo.innerHTML !== "") {
-        campo.innerHTML = "";
-    }
-}
-
 functionsContainer.addEventListener("input", event => {
     const element = event.target;
     const functionId = Number(element.dataset.function);
@@ -478,20 +460,15 @@ functionsContainer.addEventListener("input", event => {
         const piece = func.pieces[Number(element.dataset.piece)];
 
         if (piece) {
-            piece.expression = leerCampo(element);
+            piece.expression = element.value;
         }
-
-        limpiarSiVacio(element);
 
         return;
     }
 
     // Expresión de una función normal
     if (element.classList.contains("expression-input")) {
-        func.expression = leerCampo(element);
-
-        limpiarSiVacio(element);
-
+        func.expression = element.value;
         return;
     }
 
@@ -500,41 +477,8 @@ functionsContainer.addEventListener("input", event => {
         const piece = func.pieces[Number(element.dataset.piece)];
 
         if (piece) {
-            piece[element.dataset.field] = leerCampo(element);
+            piece[element.dataset.field] = element.value;
         }
-
-        limpiarSiVacio(element);
-    }
-});
-
-functionsContainer.addEventListener("keydown", event => {
-    const campo = event.target;
-    const editable = campo.classList.contains("expression-input")
-        || campo.classList.contains("interval-input");
-
-    if (!editable) return;
-
-    // Enter no debe introducir saltos de línea: cierra el teclado.
-    if (event.key === "Enter") {
-        event.preventDefault();
-        campo.blur();
-    }
-});
-
-functionsContainer.addEventListener("paste", event => {
-    const campo = event.target;
-    const editable = campo.classList.contains("expression-input")
-        || campo.classList.contains("interval-input");
-
-    if (!editable) return;
-
-    // Solo se pega texto plano: el campo guarda texto, no marcado.
-    event.preventDefault();
-
-    const texto = event.clipboardData?.getData("text") ?? "";
-
-    if (texto.trim() !== "") {
-        insertarEnCampo(campo, texto.replace(/\s+/g, " "));
     }
 });
 
@@ -607,12 +551,23 @@ functionsContainer.addEventListener("click", event => {
 
 let ultimoCampoExpresion = null;
 
+// En pantallas táctiles el teclado del sistema está desactivado: si el navegador
+// deja el cursor al principio del campo, se coloca al final para seguir
+// escribiendo con la paleta.
+const esTactil = typeof window.matchMedia === "function"
+    && window.matchMedia("(pointer: coarse)").matches;
+
 functionsContainer.addEventListener("focusin", event => {
     const campo = event.target;
 
     if (campo.classList.contains("expression-input")
         || campo.classList.contains("interval-input")) {
         ultimoCampoExpresion = campo;
+
+        if (esTactil && campo.value !== ""
+            && campo.selectionStart === 0 && campo.selectionEnd === 0) {
+            campo.setSelectionRange(campo.value.length, campo.value.length);
+        }
     }
 });
 
@@ -634,83 +589,13 @@ function campoDeExpresion() {
     return primero;
 }
 
-/**
- * Posición de la selección como índices dentro del texto del campo.
- */
-function seleccionDe(campo) {
-    const longitud = leerCampo(campo).length;
-    const seleccion = window.getSelection();
-
-    if (!seleccion || seleccion.rangeCount === 0) {
-        return { inicio: longitud, fin: longitud };
-    }
-
-    const rango = seleccion.getRangeAt(0);
-
-    if (!campo.contains(rango.startContainer)
-        || !campo.contains(rango.endContainer)) {
-        return { inicio: longitud, fin: longitud };
-    }
-
-    const medida = document.createRange();
-
-    medida.selectNodeContents(campo);
-    medida.setEnd(rango.startContainer, rango.startOffset);
-
-    const inicio = medida.toString().length;
-
-    medida.setEnd(rango.endContainer, rango.endOffset);
-
-    return { inicio, fin: medida.toString().length };
-}
-
-/**
- * Coloca el cursor en un índice del texto del campo.
- */
-function colocarCursor(campo, indice) {
-    const rango = document.createRange();
-    const objetivo = Math.max(0, Math.min(indice, leerCampo(campo).length));
-    let recorrido = 0;
-    let colocado = false;
-
-    const recorrer = nodo => {
-        if (colocado) return;
-
-        if (nodo.nodeType === Node.TEXT_NODE) {
-            const longitud = nodo.textContent.length;
-
-            if (recorrido + longitud >= objetivo) {
-                rango.setStart(nodo, objetivo - recorrido);
-                colocado = true;
-                return;
-            }
-
-            recorrido += longitud;
-            return;
-        }
-
-        nodo.childNodes.forEach(recorrer);
-    };
-
-    campo.childNodes.forEach(recorrer);
-
-    if (colocado) {
-        rango.collapse(true);
-    } else {
-        rango.selectNodeContents(campo);
-        rango.collapse(false);
-    }
-
-    const seleccion = window.getSelection();
-
-    seleccion.removeAllRanges();
-    seleccion.addRange(rango);
-}
-
 function escribirEnCampo(campo, valor, cursor) {
-    campo.textContent = valor;
+    campo.value = valor;
     campo.focus();
-    colocarCursor(campo, cursor);
+
+    const posicion = Math.max(0, Math.min(cursor, valor.length));
+
+    campo.setSelectionRange(posicion, posicion);
 
     // El resto de la aplicación reacciona a «input», igual que al teclear.
     campo.dispatchEvent(new Event("input", { bubbles: true }));
@@ -720,8 +605,9 @@ function escribirEnCampo(campo, valor, cursor) {
  * Inserta en un campo concreto, en la posición del cursor.
  */
 function insertarEnCampo(campo, texto, retroceso = 0) {
-    const { inicio, fin } = seleccionDe(campo);
-    const resultado = insertarTexto(leerCampo(campo), inicio, fin, texto);
+    const inicio = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? inicio;
+    const resultado = insertarTexto(campo.value, inicio, fin, texto);
 
     escribirEnCampo(campo, resultado.valor, resultado.cursor - retroceso);
 }
@@ -735,8 +621,9 @@ function insertarEnExpresion(texto, retroceso = 0) {
 }
 
 function borrarEnCampo(campo) {
-    const { inicio, fin } = seleccionDe(campo);
-    const resultado = borrarAnterior(leerCampo(campo), inicio, fin);
+    const inicio = campo.selectionStart ?? campo.value.length;
+    const fin = campo.selectionEnd ?? inicio;
+    const resultado = borrarAnterior(campo.value, inicio, fin);
 
     escribirEnCampo(campo, resultado.valor, resultado.cursor);
 }
@@ -749,61 +636,78 @@ function borrarEnExpresion() {
     }
 }
 
+/**
+ * Mueve el cursor un carácter a la izquierda (-1) o a la derecha (1).
+ */
+function moverCursorEnExpresion(delta) {
+    const campo = campoDeExpresion();
+
+    if (!campo) return;
+
+    const posicion = Math.max(
+        0,
+        Math.min((campo.selectionStart ?? 0) + delta, campo.value.length)
+    );
+
+    campo.focus();
+    campo.setSelectionRange(posicion, posicion);
+}
+
 const paletaMatematica = document.getElementById("paleta-matematica");
 
+/**
+ * Muestra la fila de teclas del diseño elegido (123, abc o fn).
+ */
+function cambiarDiseno(diseno) {
+    if (!paletaMatematica) return;
+
+    paletaMatematica.querySelectorAll(".paleta-pestana").forEach(pestana => {
+        const activa = pestana.dataset.diseno === diseno;
+
+        pestana.classList.toggle("activa", activa);
+        pestana.setAttribute("aria-pressed", String(activa));
+    });
+
+    paletaMatematica.querySelectorAll(".paleta-fila").forEach(fila => {
+        fila.hidden = fila.dataset.fila !== diseno;
+    });
+}
+
 if (paletaMatematica) {
-    // El botón no debe llevarse el foco: el cursor se queda en el campo.
+    // Los botones no deben llevarse el foco: el cursor se queda en el campo.
     paletaMatematica.addEventListener("mousedown", event => {
-        if (event.target.closest(".paleta-tecla")) {
+        if (event.target.closest("button")) {
             event.preventDefault();
         }
     });
 
     paletaMatematica.addEventListener("click", event => {
-        const tecla = event.target.closest(".paleta-tecla");
+        const boton = event.target.closest("button");
 
-        if (!tecla) return;
+        if (!boton) return;
 
-        if (tecla.hasAttribute("data-borrar")) {
+        if (boton.dataset.diseno) {
+            cambiarDiseno(boton.dataset.diseno);
+            return;
+        }
+
+        if (boton.dataset.cursor !== undefined) {
+            moverCursorEnExpresion(Number(boton.dataset.cursor));
+            return;
+        }
+
+        if (boton.hasAttribute("data-borrar")) {
             borrarEnExpresion();
             return;
         }
 
-        insertarEnExpresion(
-            tecla.dataset.insertar,
-            Number(tecla.dataset.retroceso ?? 0)
-        );
+        if (boton.dataset.insertar !== undefined) {
+            insertarEnExpresion(
+                boton.dataset.insertar,
+                Number(boton.dataset.retroceso ?? 0)
+            );
+        }
     });
-}
-
-/**
- * Mantiene la paleta pegada al borde inferior del área visible. Con el teclado
- * del sistema abierto, iOS desplaza el viewport visual y un elemento fijo se
- * quedaría fuera de la pantalla; `visualViewport` da la posición real.
- */
-function ajustarPaleta() {
-    if (!paletaMatematica) return;
-
-    const vv = window.visualViewport;
-
-    if (!vv) return;
-
-    const alto = paletaMatematica.offsetHeight || 56;
-
-    paletaMatematica.style.bottom = "auto";
-    paletaMatematica.style.top = `${vv.offsetTop + vv.height - alto}px`;
-    paletaMatematica.style.left = `${vv.offsetLeft}px`;
-    paletaMatematica.style.width = `${vv.width}px`;
-}
-
-if (paletaMatematica) {
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener("resize", ajustarPaleta);
-        window.visualViewport.addEventListener("scroll", ajustarPaleta);
-    }
-
-    window.addEventListener("resize", ajustarPaleta);
-    ajustarPaleta();
 }
 
 // --------------------------------------------------
