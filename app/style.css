@@ -490,10 +490,12 @@ h2 {
 
 /* El teclado en pantalla de GeoGebra no se usa: las expresiones se escriben en
    la configuración con la paleta matemática. Con `detachKeyboard: true` cuelga
-   del applet y, sin él, del <body>. Se limita a `div` para no ocultar nunca
-   contenedores propios (main, header, dialog) ni la página entera. */
-div[class*="keyboard" i],
-div[id*="keyboard" i] {
+   del applet y, sin él, del <body>. Se acota a esas dos zonas para no ocultar
+   nunca contenedores propios (main, header, dialog) ni la página entera. */
+#geogebra-container div[class*="keyboard" i],
+#geogebra-container div[id*="keyboard" i],
+body > div[class*="keyboard" i],
+body > div[id*="keyboard" i] {
     display: none !important;
 }
 

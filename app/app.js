@@ -1351,6 +1351,20 @@ function esNodoPropio(elemento) {
             || elemento.classList.contains("medidor-texto"));
 }
 
+/**
+ * Zonas de la aplicación: cabecera, contenido y diálogos. GeoGebra solo puede
+ * ocupar lo que cuelga de #geogebra-container, así que nunca se oculta nada de
+ * aquí: la paleta matemática contiene √ y π y se confundiría con el teclado.
+ */
+function esZonaPropia(elemento, contenedor) {
+    if (contenedor && contenedor.contains(elemento)) {
+        return false;
+    }
+
+    return typeof elemento.closest === "function"
+        && elemento.closest("header, main, dialog") !== null;
+}
+
 function pareceElTeclado(elemento) {
     const texto = elemento.textContent || "";
 
@@ -1361,24 +1375,17 @@ function ocultarTecladoDeGeoGebra() {
     if (!esTactil) return;
 
     const contenedor = document.getElementById("geogebra-container");
+    const protegidos = ["config-view", "graph-view", "paleta-matematica"];
     const ocultados = [];
 
-    // Primero por nombre: es lo más directo cuando la clase lo delata.
-    document.querySelectorAll('[class*="keyboard" i], [id*="keyboard" i]')
-        .forEach(elemento => {
-            if (elemento === document.body || elemento === document.documentElement) {
-                return;
-            }
+    const esDelApplet = elemento => Boolean(contenedor)
+        && (elemento === contenedor || elemento.contains(contenedor));
 
-            elemento.style.setProperty("display", "none", "important");
-            ocultados.push(identidad(elemento));
-        });
-
-    const revisar = elemento => {
+    const ocultar = elemento => {
         if (!elemento || esNodoPropio(elemento)) return;
-        if (contenedor && (elemento === contenedor || elemento.contains(contenedor))) {
-            return;
-        }
+        if (elemento.id && protegidos.includes(elemento.id)) return;
+        if (esDelApplet(elemento)) return;
+        if (esZonaPropia(elemento, contenedor)) return;
 
         // Elementos ya ocultos o sin caja: nada que hacer.
         if (elemento.getClientRects().length === 0) return;
@@ -1388,19 +1395,23 @@ function ocultarTecladoDeGeoGebra() {
         ocultados.push(identidad(elemento));
     };
 
-    Array.from(document.body.children).forEach(hijo => {
-        revisar(hijo);
-
-        // El teclado puede colgar de un contenedor intermedio del applet.
-        Array.from(hijo.children).forEach(revisar);
-    });
-
+    // Dentro del applet solo se actúa por nombre: buscar por contenido dentro
+    // del applet podría ocultar una vista entera (la barra de herramientas
+    // también tiene teclas √ y π).
     if (contenedor) {
-        Array.from(contenedor.children).forEach(hijo => {
-            revisar(hijo);
-            Array.from(hijo.children).forEach(revisar);
-        });
+        contenedor.querySelectorAll('[class*="keyboard" i], [id*="keyboard" i]')
+            .forEach(elemento => {
+                elemento.style.setProperty("display", "none", "important");
+                ocultados.push(identidad(elemento));
+            });
     }
+
+    // Fuera del applet: con detachKeyboard en auto el teclado cuelga del body.
+    // Solo se miran los dos primeros niveles, y nunca lo que hay dentro de main.
+    Array.from(document.body.children).forEach(hijo => {
+        ocultar(hijo);
+        Array.from(hijo.children).forEach(ocultar);
+    });
 
     if (ocultados.length > 0) {
         window.tecladoGeoGebra = ocultados;
@@ -1409,9 +1420,10 @@ function ocultarTecladoDeGeoGebra() {
 }
 
 // GeoGebra muestra el teclado al enfocar un editor: se revisa después de cada
-// cambio de foco (el teclado puede aparecer con retraso).
+// cambio de foco (el teclado puede aparecer con retraso). Solo en la vista de
+// gráfica, que es donde vive el applet.
 document.addEventListener("focusin", () => {
-    if (!esTactil) return;
+    if (!esTactil || graphView.classList.contains("hidden")) return;
 
     setTimeout(ocultarTecladoDeGeoGebra, 0);
     setTimeout(ocultarTecladoDeGeoGebra, 300);
