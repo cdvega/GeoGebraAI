@@ -1482,7 +1482,7 @@ document.getElementById("back-to-config").addEventListener(
 // VERSIÓN Y MEDIDAS (TEMPORAL)
 // --------------------------------------------------
 
-const VERSION_APP = "2026-03-12e";
+const VERSION_APP = "2026-03-12f";
 
 function textoDeMedidas() {
     const cuerpo = document.body;
@@ -1514,6 +1514,28 @@ function textoDeMedidas() {
         + ` vv${Math.round(window.innerHeight)}`;
 }
 
+function nombreCorto(elemento) {
+    if (!elemento) return "?";
+
+    const id = elemento.id ? `#${elemento.id}` : "";
+    const clases = typeof elemento.className === "string"
+        && elemento.className.trim() !== ""
+        ? `.${elemento.className.trim().split(/\s+/)[0]}`
+        : "";
+
+    return `${elemento.tagName.toLowerCase()}${id}${clases}`;
+}
+
+function textoDeHijos() {
+    const hijos = Array.from(document.body.children)
+        .filter(hijo => hijo.id !== "medidas")
+        .filter(hijo => !hijo.classList.contains("medidor-texto"))
+        .map(hijo => `${nombreCorto(hijo)}:${Math.round(hijo.getBoundingClientRect().height)}`)
+        .filter(texto => !texto.endsWith(":0"));
+
+    return `hijos: ${hijos.join(" ")}`;
+}
+
 function mostrarMedidas() {
     const placa = document.createElement("div");
 
@@ -1527,13 +1549,14 @@ function mostrarMedidas() {
         "background: rgba(17, 17, 17, 0.88)",
         "color: #7dff7d",
         "font: 10px/1.3 monospace",
+        "white-space: pre-wrap",
         "pointer-events: none"
     ].join(";");
 
     document.body.appendChild(placa);
 
     const actualizar = () => {
-        placa.textContent = textoDeMedidas();
+        placa.textContent = `${textoDeMedidas()}\n${textoDeHijos()}`;
     };
 
     actualizar();

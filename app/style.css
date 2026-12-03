@@ -52,14 +52,13 @@ button {
 }
 
 main {
-    flex: 1;
-    min-height: 0;
-
-    /* Las vistas se anclan a este contenedor, así ocupan el alto disponible sin
-       depender de porcentajes ni de `flex-basis`: con `height: 100%` sobre un
-       padre sin altura propia, la vista de gráfica se quedaba con el alto de su
-       contenido y el panel de análisis no llegaba abajo. */
+    /* Altura explícita y fuera del reparto flex: así ningún otro hijo de <body>
+       (GeoGebra cuelga ahí su teclado) puede restarle espacio. La cabecera mide
+       54px + el área segura superior. */
     position: relative;
+    height: calc(100% - 54px - env(safe-area-inset-top));
+    min-height: 0;
+    flex: none;
 }
 
 .view {
