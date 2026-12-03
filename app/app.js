@@ -1320,116 +1320,6 @@ function vigilarCamposDelApplet(contenedor) {
 }
 
 // --------------------------------------------------
-// TECLADO EN PANTALLA DE GEOGEBRA (TÁCTIL)
-// --------------------------------------------------
-
-/**
- * GeoGebra tiene su propio teclado matemático, distinto del teclado del
- * sistema, y con el valor `auto` de `showKeyboardOnFocus` se queda abierto
- * hasta que el usuario lo cierra. No se usa en esta aplicación: las
- * expresiones se escriben con la paleta matemática.
- *
- * Con `perspective: "G"` el teclado se engancha al <body>, fuera de
- * #geogebra-container, y su nombre de clase no está documentado. Por eso se
- * reconoce por su contenido: las teclas √ y π solo aparecen en el teclado.
- */
-function identidad(elemento) {
-    const id = elemento.id ? `#${elemento.id}` : "";
-    const clases = elemento.classList && elemento.classList.length > 0
-        ? `.${Array.from(elemento.classList).join(".")}`
-        : "";
-
-    return `${elemento.tagName.toLowerCase()}${id}${clases}`;
-}
-
-function esNodoPropio(elemento) {
-    const etiquetas = ["HEADER", "MAIN", "DIALOG", "SCRIPT", "STYLE", "LINK"];
-
-    return etiquetas.includes(elemento.tagName)
-        || Boolean(elemento.classList)
-        && (elemento.classList.contains("cursor-sintetico")
-            || elemento.classList.contains("medidor-texto"));
-}
-
-/**
- * Zonas de la aplicación: cabecera, contenido y diálogos. GeoGebra solo puede
- * ocupar lo que cuelga de #geogebra-container, así que nunca se oculta nada de
- * aquí: la paleta matemática contiene √ y π y se confundiría con el teclado.
- */
-function esZonaPropia(elemento, contenedor) {
-    if (contenedor && contenedor.contains(elemento)) {
-        return false;
-    }
-
-    return typeof elemento.closest === "function"
-        && elemento.closest("header, main, dialog") !== null;
-}
-
-function pareceElTeclado(elemento) {
-    const texto = elemento.textContent || "";
-
-    return texto.includes("√") && texto.includes("π");
-}
-
-function ocultarTecladoDeGeoGebra() {
-    if (!esTactil) return;
-
-    const contenedor = document.getElementById("geogebra-container");
-    const protegidos = ["config-view", "graph-view", "paleta-matematica"];
-    const ocultados = [];
-
-    const esDelApplet = elemento => Boolean(contenedor)
-        && (elemento === contenedor || elemento.contains(contenedor));
-
-    const ocultar = elemento => {
-        if (!elemento || esNodoPropio(elemento)) return;
-        if (elemento.id && protegidos.includes(elemento.id)) return;
-        if (esDelApplet(elemento)) return;
-        if (esZonaPropia(elemento, contenedor)) return;
-
-        // Elementos ya ocultos o sin caja: nada que hacer.
-        if (elemento.getClientRects().length === 0) return;
-        if (!pareceElTeclado(elemento)) return;
-
-        elemento.style.setProperty("display", "none", "important");
-        ocultados.push(identidad(elemento));
-    };
-
-    // Dentro del applet solo se actúa por nombre: buscar por contenido dentro
-    // del applet podría ocultar una vista entera (la barra de herramientas
-    // también tiene teclas √ y π).
-    if (contenedor) {
-        contenedor.querySelectorAll('[class*="keyboard" i], [id*="keyboard" i]')
-            .forEach(elemento => {
-                elemento.style.setProperty("display", "none", "important");
-                ocultados.push(identidad(elemento));
-            });
-    }
-
-    // Fuera del applet: con detachKeyboard en auto el teclado cuelga del body.
-    // Solo se miran los dos primeros niveles, y nunca lo que hay dentro de main.
-    Array.from(document.body.children).forEach(hijo => {
-        ocultar(hijo);
-        Array.from(hijo.children).forEach(ocultar);
-    });
-
-    if (ocultados.length > 0) {
-        window.tecladoGeoGebra = ocultados;
-        console.log("Teclado de GeoGebra ocultado:", ocultados);
-    }
-}
-
-// GeoGebra muestra el teclado al enfocar un editor: se revisa después de cada
-// cambio de foco (el teclado puede aparecer con retraso). Solo en la vista de
-// gráfica, que es donde vive el applet.
-document.addEventListener("focusin", () => {
-    if (!esTactil || graphView.classList.contains("hidden")) return;
-
-    setTimeout(ocultarTecladoDeGeoGebra, 0);
-    setTimeout(ocultarTecladoDeGeoGebra, 300);
-});
-
-// --------------------------------------------------
 // INICIALIZACIÓN DE GEOGEBRA
 // --------------------------------------------------
 
@@ -1482,9 +1372,6 @@ function initializeGeoGebra() {
             if (contenedorApplet) {
                 vigilarCamposDelApplet(contenedorApplet);
             }
-
-            setTimeout(ocultarTecladoDeGeoGebra, 1000);
-            setTimeout(ocultarTecladoDeGeoGebra, 2500);
 
             construirEscenaActual();
             activarCASConAviso(api);
@@ -1568,8 +1455,6 @@ async function activarCASConAviso(api) {
         // GeoGebra enfoca la entrada del CAS al encenderlo: se suelta el foco
         // en cuanto termina, para que iOS cierre el teclado.
         setTimeout(soltarFocoDelApplet, 0);
-        setTimeout(ocultarTecladoDeGeoGebra, 0);
-        setTimeout(ocultarTecladoDeGeoGebra, 500);
     }
 }
 
@@ -1594,7 +1479,79 @@ document.getElementById("back-to-config").addEventListener(
 );
 
 // --------------------------------------------------
+// DIAGNÓSTICO (TEMPORAL)
+// --------------------------------------------------
+
+const VERSION_DIAGNOSTICO = "2026-03-12a";
+
+function descripcionDeElemento(elemento) {
+    if (!elemento) return "—";
+
+    const id = elemento.id ? `#${elemento.id}` : "";
+    const clases = typeof elemento.className === "string"
+        && elemento.className.trim() !== ""
+        ? `.${elemento.className.trim().replace(/\s+/g, ".")}`
+        : "";
+    const soloLectura = elemento.readOnly ? "[readonly]" : "";
+
+    return `${elemento.tagName.toLowerCase()}${id}${clases}${soloLectura}`;
+}
+
+function lineaDeDiagnostico() {
+    const activo = document.activeElement;
+    const config = document.getElementById("config-view");
+    const grafica = document.getElementById("graph-view");
+    const vista = window.visualViewport;
+    const display = elemento => (elemento ? getComputedStyle(elemento).display : "—");
+    const caja = config ? config.getBoundingClientRect() : null;
+    const posicion = caja
+        ? ` (y ${Math.round(caja.top)}, h ${Math.round(caja.height)})`
+        : "";
+
+    return `v ${VERSION_DIAGNOSTICO} · táctil ${esTactil ? "sí" : "no"}`
+        + ` · foco ${descripcionDeElemento(activo)}`
+        + ` · config ${display(config)}${posicion}`
+        + ` · gráfica ${display(grafica)}`
+        + ` · vv ${vista ? Math.round(vista.height) : "—"}/${Math.round(window.innerHeight)}`
+        + ` · scroll ${Math.round(window.scrollY)}`;
+}
+
+function mostrarDiagnostico() {
+    const barra = document.createElement("div");
+
+    barra.id = "diagnostico";
+    barra.style.cssText = [
+        "position: fixed",
+        "top: 0",
+        "left: 0",
+        "right: 0",
+        "z-index: 99999",
+        "padding: 4px 6px",
+        "background: rgba(17, 17, 17, 0.92)",
+        "color: #7dff7d",
+        "font: 11px/1.35 monospace",
+        "word-break: break-all",
+        "pointer-events: none"
+    ].join(";");
+
+    document.body.appendChild(barra);
+
+    const actualizar = () => {
+        barra.textContent = lineaDeDiagnostico();
+    };
+
+    actualizar();
+
+    ["focusin", "focusout", "resize", "scroll"].forEach(evento => {
+        document.addEventListener(evento, actualizar, true);
+    });
+
+    setInterval(actualizar, 500);
+}
+
+// --------------------------------------------------
 // INICIO
 // --------------------------------------------------
 
 renderFunctions();
+mostrarDiagnostico();
