@@ -264,6 +264,15 @@ Define además el comando de pruebas del motor:
 }
 ```
 
+### 4.7. Composición de la interfaz
+
+La página es una columna: cabecera fija arriba y `main` ocupando el resto del alto.
+
+- `html` y `body` usan `height: 100%`, no `100vh`/`100dvh`: las unidades dinámicas se resuelven de forma distinta según la versión de iOS y dejaban la página más corta que la pantalla.
+- `main` recibe su altura desde JavaScript (`ajustarAltoPrincipal()`, `app/app.js`). GeoGebra cuelga su teclado del `<body>` y, al ser este un contenedor flex, ese elemento le restaba espacio a `main`. El estilo en línea no depende de que el CSS llegue actualizado.
+- Las vistas (`#config-view`, `#graph-view`) son `position: absolute; inset: 0` dentro de `main` (`position: relative`), así ocupan siempre el alto disponible sin depender de porcentajes. Gracias a eso el panel de análisis móvil (`position: absolute; bottom: 0`) se ancla al borde inferior real.
+- `app/index.html` referencia `style.css?v=…` y `app.js?v=…`: la marca se sube en cada despliegue para que el navegador no reutilice CSS o JS antiguos.
+
 ## 5. Flujo de ejecución
 
 El funcionamiento de GeoGebraAI sigue este recorrido:

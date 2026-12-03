@@ -1481,7 +1481,7 @@ document.getElementById("back-to-config").addEventListener(
 );
 
 // --------------------------------------------------
-// VERSIÓN Y MEDIDAS (TEMPORAL)
+// ALTO DE LA VISTA
 // --------------------------------------------------
 
 /**
@@ -1502,93 +1502,6 @@ function ajustarAltoPrincipal() {
     principal.style.height = `${Math.max(0, window.innerHeight - altoCabecera)}px`;
 }
 
-const VERSION_APP = "2026-03-12g";
-
-function textoDeMedidas() {
-    const cuerpo = document.body;
-    const cabecera = document.querySelector(".app-header");
-    const principal = document.querySelector("main");
-    const grafica = document.getElementById("graph-view");
-    const panel = document.getElementById("analysis-panel");
-
-    const alto = elemento => (elemento
-        ? Math.round(elemento.getBoundingClientRect().height)
-        : 0);
-    const fondo = elemento => (elemento
-        ? Math.round(elemento.getBoundingClientRect().bottom)
-        : 0);
-    const altoCalculado = elemento => {
-        const valor = elemento ? parseFloat(getComputedStyle(elemento).height) : 0;
-
-        return Number.isFinite(valor) ? Math.round(valor) : 0;
-    };
-
-    return `v${VERSION_APP}`
-        + ` dh${document.documentElement.clientHeight}`
-        + ` b${alto(cuerpo)}`
-        + ` bcss${altoCalculado(cuerpo)}`
-        + ` h${alto(cabecera)}`
-        + ` m${alto(principal)}`
-        + ` mcss${altoCalculado(principal)}`
-        + ` g${alto(grafica)}`
-        + ` p${fondo(panel)}`
-        + ` vv${Math.round(window.innerHeight)}`;
-}
-
-function nombreCorto(elemento) {
-    if (!elemento) return "?";
-
-    const id = elemento.id ? `#${elemento.id}` : "";
-    const clases = typeof elemento.className === "string"
-        && elemento.className.trim() !== ""
-        ? `.${elemento.className.trim().split(/\s+/).join(".")}`
-        : "";
-
-    return `${elemento.tagName.toLowerCase()}${id}${clases}`;
-}
-
-function textoDeHijos() {
-    const hijos = Array.from(document.body.children)
-        .filter(hijo => hijo.id !== "medidas")
-        .filter(hijo => !hijo.classList.contains("medidor-texto"))
-        .map(hijo => `${nombreCorto(hijo)}:${Math.round(hijo.getBoundingClientRect().height)}`)
-        .filter(texto => !texto.endsWith(":0"));
-
-    return `hijos: ${hijos.join(" ")}`;
-}
-
-function mostrarMedidas() {
-    const placa = document.createElement("div");
-
-    placa.id = "medidas";
-    placa.style.cssText = [
-        "position: fixed",
-        "left: 0",
-        "bottom: 0",
-        "z-index: 99999",
-        "padding: 2px 5px",
-        "background: rgba(17, 17, 17, 0.88)",
-        "color: #7dff7d",
-        "font: 10px/1.3 monospace",
-        "white-space: pre-wrap",
-        "pointer-events: none"
-    ].join(";");
-
-    document.body.appendChild(placa);
-
-    const actualizar = () => {
-        placa.textContent = `${textoDeMedidas()}\n${textoDeHijos()}`;
-    };
-
-    actualizar();
-
-    ["resize", "orientationchange", "focusin", "click"].forEach(evento => {
-        window.addEventListener(evento, actualizar, true);
-    });
-
-    setInterval(actualizar, 500);
-}
-
 // --------------------------------------------------
 // INICIO
 // --------------------------------------------------
@@ -1599,4 +1512,3 @@ ajustarAltoPrincipal();
 window.addEventListener("resize", ajustarAltoPrincipal);
 window.addEventListener("orientationchange", ajustarAltoPrincipal);
 
-mostrarMedidas();
