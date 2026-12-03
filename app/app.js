@@ -1006,6 +1006,8 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
 
     const activo = await activarCAS(api);
 
+    soltarFocoDelApplet();
+
     if (!activo) {
         mostrarAnalisis(["Dominio: sin datos (el CAS no responde)."], titulo);
         return;
@@ -1214,6 +1216,109 @@ function representarConfiguracion() {
 }
 
 // --------------------------------------------------
+// CAMPOS DEL APPLET EN TÁCTIL
+// --------------------------------------------------
+
+/**
+ * iOS abre el teclado del sistema en cuanto un campo de texto recibe el foco.
+ * GeoGebra tiene campos propios (la entrada del CAS, que se enciende con
+ * `setPerspective("C")`, o su barra de entrada) que no se usan en esta
+ * aplicación: al recibir el foco abrían el teclado encima de la gráfica y el
+ * foco se quedaba dentro del applet, así que no había forma de cerrarlo.
+ *
+ * En táctil se marcan como `readonly`: es la única garantía comprobada de que
+ * iOS no muestre el teclado. En escritorio no se toca nada.
+ */
+function esCampoDeTextoDelApplet(elemento) {
+    if (!elemento) return false;
+
+    return elemento.tagName === "INPUT"
+        || elemento.tagName === "TEXTAREA"
+        || elemento.isContentEditable === true;
+}
+
+function bloquearCampoDelApplet(campo) {
+    if (!esCampoDeTextoDelApplet(campo)) {
+        return;
+    }
+
+    if (campo.isContentEditable === true) {
+        campo.contentEditable = "false";
+        return;
+    }
+
+    campo.readOnly = true;
+    campo.setAttribute("inputmode", "none");
+}
+
+function bloquearCamposDelApplet(raiz) {
+    if (!esTactil || !raiz) return;
+
+    bloquearCampoDelApplet(raiz);
+
+    if (typeof raiz.querySelectorAll === "function") {
+        raiz.querySelectorAll("input, textarea, [contenteditable]")
+            .forEach(bloquearCampoDelApplet);
+    }
+}
+
+/**
+ * Devuelve el foco fuera del applet. Si GeoGebra ha enfocado un campo (por
+ * ejemplo al encender el CAS), soltarlo cierra el teclado del sistema.
+ */
+function soltarFocoDelApplet() {
+    if (!esTactil) return;
+
+    const activo = document.activeElement;
+    const contenedor = document.getElementById("geogebra-container");
+
+    if (!activo || activo === document.body) return;
+    if (contenedor && !contenedor.contains(activo)) return;
+
+    activo.blur();
+}
+
+/**
+ * Bloquea los campos que ya existen, los que GeoGebra cree después y los que
+ * consigan el foco.
+ */
+function vigilarCamposDelApplet(contenedor) {
+    if (!esTactil || !contenedor) return;
+
+    bloquearCamposDelApplet(contenedor);
+
+    contenedor.addEventListener("focusin", event => {
+        const campo = event.target;
+
+        if (!esCampoDeTextoDelApplet(campo)) {
+            return;
+        }
+
+        bloquearCampoDelApplet(campo);
+
+        if (typeof campo.blur === "function") {
+            campo.blur();
+        }
+    });
+
+    if (typeof MutationObserver !== "function") {
+        return;
+    }
+
+    const observador = new MutationObserver(mutaciones => {
+        mutaciones.forEach(mutacion => {
+            mutacion.addedNodes.forEach(nodo => {
+                if (nodo.nodeType === 1) {
+                    bloquearCamposDelApplet(nodo);
+                }
+            });
+        });
+    });
+
+    observador.observe(contenedor, { childList: true, subtree: true });
+}
+
+// --------------------------------------------------
 // INICIALIZACIÓN DE GEOGEBRA
 // --------------------------------------------------
 
@@ -1255,6 +1360,12 @@ function initializeGeoGebra() {
 
             console.log("GeoGebra Classic cargado correctamente.");
             console.log("Versión:", api.getVersion());
+
+            const contenedorApplet = document.getElementById("geogebra-container");
+
+            if (contenedorApplet) {
+                vigilarCamposDelApplet(contenedorApplet);
+            }
 
             construirEscenaActual();
             activarCASConAviso(api);
@@ -1334,6 +1445,10 @@ async function activarCASConAviso(api) {
         if (contenedor) {
             contenedor.classList.remove("geogebra-booting");
         }
+
+        // GeoGebra enfoca la entrada del CAS al encenderlo: se suelta el foco
+        // en cuanto termina, para que iOS cierre el teclado.
+        setTimeout(soltarFocoDelApplet, 0);
     }
 }
 

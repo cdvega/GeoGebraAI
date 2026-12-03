@@ -332,14 +332,6 @@ h2 {
     outline: none;
 }
 
-/* Marcador de posición de los campos editables (son `div`). */
-.expression-input:empty::before,
-.interval-input:empty::before {
-    content: attr(data-placeholder);
-    color: #9aa4b1;
-    pointer-events: none;
-}
-
 /* Cursor sintético: iOS no dibuja el cursor nativo en los campos `readonly`. */
 .cursor-sintetico {
     position: absolute;

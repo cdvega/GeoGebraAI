@@ -387,6 +387,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 | El teclado en pantalla de GeoGebra aparece con `showKeyboardOnFocus` en `auto` (valor por defecto fuera del editor) y se queda abierto sobre la gráfica. | Se fija `showKeyboardOnFocus: false`: el applet no muestra teclado; las expresiones se escriben en la configuración con la paleta matemática. |
 | Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En táctil los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
+| Al encender el CAS (`setPerspective("C")`), GeoGebra enfoca la entrada de su vista y en iOS abre el teclado del sistema; al volver a `"G"` el foco sigue dentro del applet, así que el teclado queda abierto sobre la gráfica y no se puede cerrar. | En táctil se marcan `readonly` los campos del applet (los que existen, los que GeoGebra crea después y los que reciban el foco) y se suelta el foco al terminar el encendido (`app.js`, «Campos del applet en táctil»). En escritorio no se toca nada. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
