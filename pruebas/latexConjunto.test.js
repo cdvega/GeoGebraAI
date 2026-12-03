@@ -162,6 +162,17 @@ test("resuelve una unión con semirrectas y un punto excluido", () => {
     );
 });
 
+test("las raíces se escriben como raíces", () => {
+    assert.equal(
+        latexDeConjunto({
+            tipo: "rectaMenosPuntos",
+            puntos: ["-sqrt(3)", "sqrt(3)"],
+            exclusiones: []
+        }),
+        "\\mathbb{R} \\setminus \\left\\{-\\sqrt{3}, \\sqrt{3}\\right\\}"
+    );
+});
+
 test("sin estructura no hay LaTeX", () => {
     assert.equal(latexDeConjunto(null), null);
 });

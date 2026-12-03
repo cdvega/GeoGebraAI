@@ -169,7 +169,7 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 **presentacion/**
 
 - `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`. Solo formatea: no resuelve ni simplifica.
-- `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`) como un AST de presentación, para poder formatearlo. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
+- `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`, `sqrt(3)`, `√3`, `log(2, x)`) como un AST de presentación, para poder formatearlo. Entiende las funciones que escribe el CAS, de modo que las raíces y los logaritmos se dibujan como tales y no como un símbolo con un número al lado. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
 
 El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
 

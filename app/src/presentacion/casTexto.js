@@ -12,6 +12,12 @@
 
 const OPERADORES = new Set(["+", "-", "*", "/", "^"]);
 
+// Funciones que el CAS puede escribir y que latex.js sabe dibujar.
+const FUNCIONES_CAS = new Set([
+    "sqrt", "abs", "exp", "ln", "log",
+    "sin", "cos", "tan", "asin", "acos", "atan"
+]);
+
 function esDigito(caracter) {
     return caracter !== undefined && caracter >= "0" && caracter <= "9";
 }
@@ -118,6 +124,20 @@ function tokenizar(texto) {
             continue;
         }
 
+        if (caracter === ",") {
+            tokens.push({ tipo: "coma", valor: "," });
+
+            indice += 1;
+            continue;
+        }
+
+        if (caracter === "√") {
+            tokens.push({ tipo: "raiz", valor: caracter });
+
+            indice += 1;
+            continue;
+        }
+
         if (OPERADORES.has(caracter)) {
             tokens.push({ tipo: "operador", valor: caracter });
 
@@ -169,8 +189,8 @@ function analizarProducto(estado) {
             continue;
         }
 
-        // Yuxtaposición: k_{1} π, 2 π, 3 (x + 1).
-        if (token && (token.tipo === "simbolo" || token.tipo === "izquierdo")) {
+        // Yuxtaposición: k_{1} π, 2 π, 2√3, 3 (x + 1).
+        if (iniciaOperando(token)) {
             izquierdo = operacion("*", izquierdo, analizarUnario(estado));
             continue;
         }
@@ -209,6 +229,44 @@ function analizarPotencia(estado) {
     return base;
 }
 
+function iniciaOperando(token) {
+    return Boolean(token) && (
+        token.tipo === "numero"
+        || token.tipo === "simbolo"
+        || token.tipo === "izquierdo"
+        || token.tipo === "raiz"
+    );
+}
+
+/**
+ * Lee los argumentos de una función: sqrt(3), log(2, x).
+ */
+function analizarLlamada(estado, nombre) {
+    estado.indice += 1; // consume «(»
+
+    const argumentos = [];
+
+    if (actual(estado)?.tipo !== "derecho") {
+        for (;;) {
+            argumentos.push(analizarSuma(estado));
+
+            if (actual(estado)?.tipo !== "coma") {
+                break;
+            }
+
+            estado.indice += 1;
+        }
+    }
+
+    if (actual(estado)?.tipo !== "derecho") {
+        throw new Error("Falta un paréntesis de cierre.");
+    }
+
+    estado.indice += 1;
+
+    return { tipo: "funcion", nombre, argumentos };
+}
+
 function analizarPrimario(estado) {
     const token = actual(estado);
 
@@ -222,8 +280,33 @@ function analizarPrimario(estado) {
         return { tipo: "numero", texto: token.valor };
     }
 
+    if (token.tipo === "raiz") {
+        estado.indice += 1;
+
+        return {
+            tipo: "funcion",
+            nombre: "sqrt",
+            argumentos: [analizarPrimario(estado)]
+        };
+    }
+
     if (token.tipo === "simbolo") {
         estado.indice += 1;
+
+        if (FUNCIONES_CAS.has(token.valor)) {
+            if (actual(estado)?.tipo === "izquierdo") {
+                return analizarLlamada(estado, token.valor);
+            }
+
+            // «sqrt3» o «sqrt π»: la función actúa sobre el operando siguiente.
+            if (iniciaOperando(actual(estado))) {
+                return {
+                    tipo: "funcion",
+                    nombre: token.valor,
+                    argumentos: [analizarPrimario(estado)]
+                };
+            }
+        }
 
         return { tipo: "simbolo", nombre: token.valor };
     }
@@ -295,6 +378,12 @@ function recolectarParametros(nodo, parametros) {
             recolectarParametros(operando, parametros);
         });
     }
+
+    if (nodo.tipo === "funcion") {
+        nodo.argumentos.forEach(argumento => {
+            recolectarParametros(argumento, parametros);
+        });
+    }
 }
 
 /**
@@ -312,6 +401,15 @@ export function renombrarSimbolos(ast, cambios) {
             ...ast,
             operandos: ast.operandos.map(operando =>
                 renombrarSimbolos(operando, cambios)
+            )
+        };
+    }
+
+    if (ast.tipo === "funcion") {
+        return {
+            ...ast,
+            argumentos: ast.argumentos.map(argumento =>
+                renombrarSimbolos(argumento, cambios)
             )
         };
     }

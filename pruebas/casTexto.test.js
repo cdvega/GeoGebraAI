@@ -65,3 +65,51 @@ test("devuelve null si no entiende el texto", () => {
     assert.equal(interpretarTextoCAS("1 +"), null);
     assert.equal(interpretarTextoCAS("(x"), null);
 });
+
+test("interpreta funciones con paréntesis", () => {
+    assert.deepEqual(interpretarTextoCAS("sqrt(3)"), {
+        tipo: "funcion",
+        nombre: "sqrt",
+        argumentos: [{ tipo: "numero", texto: "3" }]
+    });
+
+    const logaritmo = interpretarTextoCAS("log(2, x)");
+
+    assert.equal(logaritmo.tipo, "funcion");
+    assert.equal(logaritmo.nombre, "log");
+    assert.equal(logaritmo.argumentos.length, 2);
+});
+
+test("interpreta el radical y la función yuxtapuesta", () => {
+    assert.deepEqual(interpretarTextoCAS("√3"), {
+        tipo: "funcion",
+        nombre: "sqrt",
+        argumentos: [{ tipo: "numero", texto: "3" }]
+    });
+
+    assert.deepEqual(interpretarTextoCAS("sqrt3"), {
+        tipo: "funcion",
+        nombre: "sqrt",
+        argumentos: [{ tipo: "numero", texto: "3" }]
+    });
+
+    assert.equal(interpretarTextoCAS("2√3").operador, "*");
+});
+
+test("el menos unario envuelve la función", () => {
+    const ast = interpretarTextoCAS("-sqrt(3)");
+
+    assert.equal(ast.operador, "-");
+    assert.equal(ast.operandos.length, 1);
+    assert.equal(ast.operandos[0].nombre, "sqrt");
+});
+
+test("los parámetros se detectan y renombran dentro de las funciones", () => {
+    const ast = interpretarTextoCAS("sqrt(k_{1})");
+
+    assert.deepEqual(parametrosDeAST(ast), ["k_1"]);
+
+    const otro = renombrarSimbolos(ast, { k_1: "k" });
+
+    assert.equal(otro.argumentos[0].nombre, "k");
+});
