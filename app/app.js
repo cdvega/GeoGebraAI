@@ -63,16 +63,7 @@ function createFunction(id) {
         id,
         type: "normal",
         expression: "",
-        pieces: [createPiece()],
-        analysis: {
-            asymptotes: true,
-            discontinuities: true,
-            intercepts: true,
-            domain: true,
-            range: true,
-            monotonicity: true,
-            extrema: true
-        }
+        pieces: [createPiece()]
     };
 }
 
@@ -181,7 +172,12 @@ function renderFunctions() {
                     </button>
                 </div>
 
-                ${renderAnalysisSection(func)}
+                ${func.id === 1 ? `
+                    <p class="function-note">
+                        El análisis matemático se calcula sobre la primera
+                        función con expresión. Las demás solo se representan.
+                    </p>
+                ` : ""}
 
             </div>
         `;
@@ -342,63 +338,6 @@ function renderPiece(func, piece, index) {
 }
 
 // --------------------------------------------------
-// SECCIÓN DE ANÁLISIS
-// --------------------------------------------------
-
-/**
- * El análisis matemático se calculará solo para la primera función. Las demás
- * tarjetas muestran una nota en lugar de las opciones de selección.
- */
-function renderAnalysisSection(func) {
-    if (func.id !== 1) {
-        return `
-                <p class="analysis-note">
-                    El análisis matemático se calcula solo para la función 1.
-                </p>
-        `;
-    }
-
-    return `
-                <div class="analysis-section">
-                    <h4>Análisis matemático</h4>
-
-                    <div class="analysis-options">
-                        ${createCheckbox(func, "asymptotes", "Asíntotas")}
-                        ${createCheckbox(func, "discontinuities", "Discontinuidades")}
-                        ${createCheckbox(func, "intercepts", "Cortes con los ejes")}
-                        ${createCheckbox(func, "domain", "Dominio")}
-                        ${createCheckbox(func, "range", "Recorrido")}
-                        ${createCheckbox(func, "monotonicity", "Monotonía")}
-                        ${createCheckbox(func, "extrema", "Extremos")}
-                    </div>
-
-                    <p class="analysis-note">
-                        Las opciones definen qué se analizará. Los resultados
-                        aparecen en el panel situado junto a la gráfica.
-                    </p>
-                </div>
-    `;
-}
-
-// --------------------------------------------------
-// OPCIONES DE ANÁLISIS
-// --------------------------------------------------
-
-function createCheckbox(func, key, label) {
-    return `
-        <label>
-            <input
-                type="checkbox"
-                data-analysis="${key}"
-                data-function="${func.id}"
-                ${func.analysis[key] ? "checked" : ""}
-            >
-            ${label}
-        </label>
-    `;
-}
-
-// --------------------------------------------------
 // PROTECCIÓN DE CONTENIDO HTML
 // --------------------------------------------------
 
@@ -457,12 +396,6 @@ functionsContainer.addEventListener("change", event => {
     if (element.classList.contains("function-type")) {
         func.type = element.value;
         renderFunctions();
-        return;
-    }
-
-    // Opciones de análisis
-    if (element.dataset.analysis) {
-        func.analysis[element.dataset.analysis] = element.checked;
         return;
     }
 
@@ -945,6 +878,7 @@ function showConfiguration() {
     temporizadorParametros = null;
     nombresParametrosPanel = [];
     ultimosValoresPanel = new Map();
+    actualizarCabeceraAnalisis(null);
 
     graphView.classList.add("hidden");
     configView.classList.remove("hidden");
@@ -1013,7 +947,8 @@ function construirEscenaActual() {
         analizarDominioActual(
             apiGeoGebra,
             modelosActuales[0].modelo,
-            informe.unidadAngular
+            informe.unidadAngular,
+            modelosActuales[0].id
         );
 
         if (informe.advertencias.length > 0) {
@@ -1066,6 +1001,20 @@ function alternarPanelAnalisis(abrir) {
 // --------------------------------------------------
 
 /**
+ * La cabecera del panel indica qué función se analiza. Se usa el id real de la
+ * primera función con expresión, que es la única que se estudia.
+ */
+function actualizarCabeceraAnalisis(id) {
+    const encabezado = document.querySelector("[data-analysis-heading]");
+
+    if (!encabezado) return;
+
+    encabezado.textContent = id === null || id === undefined
+        ? "Análisis matemático"
+        : `Análisis de la función ${id}`;
+}
+
+/**
  * Prepara la escucha de los parámetros de la función que analiza el panel.
  *
  * Se registra un listener por deslizador. GeoGebra los desregistra solo cuando
@@ -1074,10 +1023,13 @@ function alternarPanelAnalisis(abrir) {
  */
 function prepararAnalisisParametros(api, unidadAngular) {
     const modelo = modelosActuales[0]?.modelo;
+    const id = modelosActuales[0]?.id;
 
     generacionAnalisis += 1;
     clearTimeout(temporizadorParametros);
     temporizadorParametros = null;
+
+    actualizarCabeceraAnalisis(id);
 
     unidadAngularPanel = unidadAngular ?? null;
     nombresParametrosPanel = modelo
@@ -1163,6 +1115,8 @@ function refrescarAnalisis() {
     const api = apiGeoGebra;
     const modelo = modelosActuales[0]?.modelo;
 
+    const id = modelosActuales[0]?.id;
+
     if (!api || !modelo) return;
 
     const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
@@ -1180,7 +1134,7 @@ function refrescarAnalisis() {
 
         mostrarAnalisis(
             [...lineasDeParametros(valores, faltantes), ...lineasDeDominio(informe)],
-            tituloDeFuncion(modelo)
+            tituloDeFuncion(modelo, id)
         );
     } catch (error) {
         console.error("No se pudo actualizar el análisis del dominio:", error);
@@ -1190,7 +1144,7 @@ function refrescarAnalisis() {
                 ...lineasDeParametros(valores, faltantes),
                 "Dominio: error al consultar el CAS."
             ],
-            tituloDeFuncion(modelo)
+            tituloDeFuncion(modelo, id)
         );
     }
 }
@@ -1205,8 +1159,8 @@ function refrescarAnalisis() {
  * Un fallo del CAS no interrumpe la representación: solo deja el dominio sin
  * datos, como exige el protocolo de la etapa 3.
  */
-async function analizarDominioActual(api, modelo, unidadAngular) {
-    const titulo = tituloDeFuncion(modelo);
+async function analizarDominioActual(api, modelo, unidadAngular, id) {
+    const titulo = tituloDeFuncion(modelo, id);
     const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
     const lineasParametros = lineasDeParametros(valores, faltantes);
 
@@ -1280,27 +1234,27 @@ function latexAHtml(latex) {
  * Título del panel: el mismo LaTeX que la leyenda de GeoGebra, con un texto
  * plano de reserva por si KaTeX no está disponible.
  */
-function tituloDeFuncion(modelo) {
+function tituloDeFuncion(modelo, id = 1) {
     if (!modelo) {
         return { latex: "", texto: "" };
     }
 
     return {
-        latex: textoLeyenda(modelo, 1),
-        texto: textoPlanoDeFuncion(modelo)
+        latex: textoLeyenda(modelo, id),
+        texto: textoPlanoDeFuncion(modelo, id)
     };
 }
 
-function textoPlanoDeFuncion(modelo) {
+function textoPlanoDeFuncion(modelo, id = 1) {
     if (modelo.tipo === "normal") {
-        return `f_1(x) = ${modelo.expresion.textoOriginal}`;
+        return `f_${id}(x) = ${modelo.expresion.textoOriginal}`;
     }
 
     const tramos = modelo.tramos
         .map(tramo => tramo.expresion.textoOriginal)
         .join("; ");
 
-    return `f_1(x) = {${tramos}}`;
+    return `f_${id}(x) = {${tramos}}`;
 }
 
 /**
