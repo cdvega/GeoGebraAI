@@ -89,7 +89,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
 - Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas.
-- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn); solo se muestra en iPhone e iPad. El diseño 123 es un teclado de cuatro filas (números, operaciones, paréntesis, potencia y `x`); abc es un QWERTY de tres filas (`qwertyuiop` / `asdfghjklñ` / `zxcvbnm`) y fn agrupa las funciones en tres filas de cinco teclas.
+- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn); solo se muestra en iPhone e iPad. El diseño 123 es un teclado de cuatro filas (números, operaciones, paréntesis, potencia y `x`); abc es un QWERTY de tres filas (`qwertyuiop` / `asdfghjklñ` / `zxcvbnm`) con barra espaciadora ancha al final, y fn agrupa las funciones en tres filas de cinco teclas.
 
 **app.js**
 

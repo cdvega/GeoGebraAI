@@ -185,6 +185,12 @@ html.con-paleta .paleta-matematica {
     padding: 0 4px;
 }
 
+/* La barra espaciadora ocupa el ancho de tres teclas: las letras de su fila
+   conservan el mismo tamaño que en las filas superiores. */
+.paleta-fila > .paleta-tecla--espacio {
+    flex-grow: 3;
+}
+
 .paleta-tecla {
     flex: none;
     min-width: 40px;
