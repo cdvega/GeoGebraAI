@@ -165,6 +165,7 @@ html.con-paleta .paleta-matematica {
 .paleta-filas {
     display: flex;
     flex-direction: column;
+    gap: 6px;
 }
 
 .paleta-fila {
@@ -177,6 +178,19 @@ html.con-paleta .paleta-matematica {
 
 .paleta-fila[hidden] {
     display: none;
+}
+
+/* Teclado de varias filas: las teclas se reparten el ancho y no hay scroll.
+   Los diseños que todavía no se han convertido conservan su fila desplazable. */
+.paleta-fila--rejilla {
+    overflow-x: visible;
+    padding-bottom: 0;
+}
+
+.paleta-fila--rejilla > .paleta-tecla {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 4px;
 }
 
 .paleta-tecla {
