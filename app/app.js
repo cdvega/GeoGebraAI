@@ -8,6 +8,7 @@ import { estructurarConjunto } from "./src/analisis/conjuntos.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
 import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
 import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
+import { detectarDispositivo } from "./src/dispositivo.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -15,6 +16,28 @@ const functionsContainer = document.getElementById("functions-container");
 const countSelector = document.getElementById("function-count");
 const panelAnalisis = document.getElementById("analysis-panel");
 const botonAnalisis = document.getElementById("toggle-analysis");
+
+// --------------------------------------------------
+// DISPOSITIVO
+// --------------------------------------------------
+
+/**
+ * iPhone e iPad escriben con la paleta matemática y bloquean el teclado del
+ * sistema. iPadOS se presenta como «Macintosh» en el UA y conserva puntos
+ * táctiles; un Mac de escritorio no tiene ninguno. En un Mac el teclado físico
+ * basta, así que la paleta se oculta.
+ */
+const dispositivo = detectarDispositivo({
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints
+});
+
+const esIOS = dispositivo.esIOS;
+
+if (!dispositivo.esMac) {
+    document.documentElement.classList.add("con-paleta");
+}
 
 let functions = [createFunction(1)];
 let appletCreated = false;
@@ -111,8 +134,8 @@ function renderFunctions() {
                             id="expression-${func.id}"
                             class="expression-input"
                             type="text"
-                            inputmode="none"
-                            ${esTactil ? "readonly" : ""}
+                            ${esIOS ? 'inputmode="none"' : ""}
+                            ${esIOS ? "readonly" : ""}
                             data-function="${func.id}"
                             placeholder="Ejemplo: (x^2 - 1)/(x - 1)"
                             value="${escapeHTML(func.expression)}"
@@ -198,8 +221,8 @@ function renderPiece(func, piece, index) {
                     id="piece-expression-${func.id}-${index}"
                     class="expression-input piece-expression"
                     type="text"
-                    inputmode="none"
-                    ${esTactil ? "readonly" : ""}
+                    ${esIOS ? 'inputmode="none"' : ""}
+                    ${esIOS ? "readonly" : ""}
                     data-function="${func.id}"
                     data-piece="${index}"
                     placeholder="Ejemplo: x^2 + 1"
@@ -222,8 +245,8 @@ function renderPiece(func, piece, index) {
                         <input
                             class="interval-input"
                             type="text"
-                            inputmode="none"
-                            ${esTactil ? "readonly" : ""}
+                            ${esIOS ? 'inputmode="none"' : ""}
+                            ${esIOS ? "readonly" : ""}
                             aria-label="Límite inferior"
                             data-field="lower"
                             data-function="${func.id}"
@@ -267,8 +290,8 @@ function renderPiece(func, piece, index) {
                         <input
                             class="interval-input"
                             type="text"
-                            inputmode="none"
-                            ${esTactil ? "readonly" : ""}
+                            ${esIOS ? 'inputmode="none"' : ""}
+                            ${esIOS ? "readonly" : ""}
                             aria-label="Límite superior"
                             data-field="upper"
                             data-function="${func.id}"
@@ -491,7 +514,7 @@ functionsContainer.addEventListener("input", event => {
 functionsContainer.addEventListener("keydown", event => {
     const campo = event.target;
 
-    // En táctil los campos son `readonly` para que no aparezca el teclado del
+    // En iOS los campos son `readonly` para que no aparezca el teclado del
     // sistema; este respaldo mantiene operativo un teclado físico (por ejemplo
     // un iPad con teclado Bluetooth).
     if (!campo.readOnly) return;
@@ -578,11 +601,9 @@ functionsContainer.addEventListener("click", event => {
 
 let ultimoCampoExpresion = null;
 
-// En pantallas táctiles el teclado del sistema está desactivado: si el navegador
-// deja el cursor al principio del campo, se coloca al final para seguir
-// escribiendo con la paleta.
-const esTactil = typeof window.matchMedia === "function"
-    && window.matchMedia("(pointer: coarse)").matches;
+// En iOS el teclado del sistema está desactivado: si el navegador deja el
+// cursor al principio del campo, se coloca al final para seguir escribiendo con
+// la paleta.
 
 functionsContainer.addEventListener("focusin", event => {
     const campo = event.target;
@@ -591,7 +612,7 @@ functionsContainer.addEventListener("focusin", event => {
         || campo.classList.contains("interval-input")) {
         ultimoCampoExpresion = campo;
 
-        if (esTactil && campo.value !== ""
+        if (esIOS && campo.value !== ""
             && campo.selectionStart === 0 && campo.selectionEnd === 0) {
             campo.setSelectionRange(campo.value.length, campo.value.length);
         }
@@ -808,7 +829,7 @@ function cursorDeCampo(campo) {
  * Coloca el cursor sintético en la posición de inserción del campo.
  */
 function actualizarCursor(campo) {
-    if (!esTactil || !esCampoEditable(campo)
+    if (!esIOS || !esCampoEditable(campo)
         || typeof getComputedStyle !== "function") {
         return;
     }
@@ -1219,7 +1240,7 @@ function representarConfiguracion() {
 }
 
 // --------------------------------------------------
-// CAMPOS DEL APPLET EN TÁCTIL
+// CAMPOS DEL APPLET EN iOS
 // --------------------------------------------------
 
 /**
@@ -1229,8 +1250,9 @@ function representarConfiguracion() {
  * aplicación: al recibir el foco abrían el teclado encima de la gráfica y el
  * foco se quedaba dentro del applet, así que no había forma de cerrarlo.
  *
- * En táctil se marcan como `readonly`: es la única garantía comprobada de que
- * iOS no muestre el teclado. En escritorio no se toca nada.
+ * En iOS se marcan como `readonly`: es la única garantía comprobada de que no
+ * aparezca el teclado, también en un iPad con teclado o trackpad. En un Mac de
+ * escritorio no se toca nada.
  */
 function esCampoDeTextoDelApplet(elemento) {
     if (!elemento) return false;
@@ -1255,7 +1277,7 @@ function bloquearCampoDelApplet(campo) {
 }
 
 function bloquearCamposDelApplet(raiz) {
-    if (!esTactil || !raiz) return;
+    if (!esIOS || !raiz) return;
 
     bloquearCampoDelApplet(raiz);
 
@@ -1270,7 +1292,7 @@ function bloquearCamposDelApplet(raiz) {
  * ejemplo al encender el CAS), soltarlo cierra el teclado del sistema.
  */
 function soltarFocoDelApplet() {
-    if (!esTactil) return;
+    if (!esIOS) return;
 
     const activo = document.activeElement;
     const contenedor = document.getElementById("geogebra-container");
@@ -1286,7 +1308,7 @@ function soltarFocoDelApplet() {
  * consigan el foco.
  */
 function vigilarCamposDelApplet(contenedor) {
-    if (!esTactil || !contenedor) return;
+    if (!esIOS || !contenedor) return;
 
     bloquearCamposDelApplet(contenedor);
 

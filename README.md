@@ -63,6 +63,7 @@ GeoGebraAI/
 │   └── src/
 │       ├── main.js
 │       ├── escena.js
+│       ├── dispositivo.js      iPhone/iPad frente a Mac (sin DOM)
 │       ├── escenaFunciones.js  representación de las funciones
 │       ├── matematicas/        motor matemático (sin GeoGebra)
 │       ├── analisis/           consultas de análisis delegadas en el CAS
@@ -88,7 +89,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
 - Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas.
-- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn).
+- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn); solo se muestra en iPhone e iPad.
 
 **app.js**
 
@@ -97,8 +98,9 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Recibe el objeto API cuando GeoGebra termina de cargar.
 - Entrega la API al módulo principal.
 - Reajusta el applet cuando cambia el tamaño de su contenedor (`ResizeObserver`), no solo el de la ventana: es lo que hace que la gráfica se adapte al plegar el panel o al girar el móvil.
-- La paleta matemática es el teclado en pantalla: tres diseños (123, abc, fn), teclas de cursor (← →) y borrado (⌫), que insertan en la posición del cursor del campo activo.
-- Los campos de expresión y de intervalos llevan `inputmode="none"` y, en dispositivos táctiles, `readonly`: Safari iOS no respeta `inputmode`, así que el `readonly` es lo que garantiza que no aparezcan ni el teclado del sistema ni su barra de accesorios. En el móvil todo se escribe con la paleta; en escritorio el campo es editable y el teclado físico funciona con normalidad. Un respaldo de `keydown` mantiene el teclado físico en tabletas.
+- La paleta matemática es el teclado en pantalla de iPhone e iPad: tres diseños (123, abc, fn), teclas de cursor (← →) y borrado (⌫), que insertan en la posición del cursor del campo activo. En un Mac de escritorio no se muestra (clase `con-paleta`): el teclado físico basta y la paleta solo ocuparía sitio.
+- Los campos de expresión y de intervalos llevan `inputmode="none"` y `readonly` en iOS e iPadOS: Safari iOS no respeta `inputmode`, así que el `readonly` es lo que garantiza que no aparezcan ni el teclado del sistema ni su barra de accesorios. En iPhone e iPad todo se escribe con la paleta, también si hay un teclado o un trackpad conectados. Fuera de iOS el campo es editable y el teclado (físico o del sistema) funciona con normalidad; un respaldo de `keydown` mantiene operativo un teclado físico en tabletas.
+- La detección del dispositivo está en `src/dispositivo.js` (apartado 4.2). No usa `(pointer: coarse)` porque describe el puntero primario y un iPad con trackpad puede declararlo fino.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - Actúa como punto de entrada de la aplicación.
 
@@ -132,6 +134,17 @@ Contiene actualmente la construcción geométrica de prueba.
 Su función `construirEscena(api)` recibe la API de GeoGebra y ejecuta los comandos necesarios para crear los objetos.
 
 En el futuro, esta lógica podrá dividirse en módulos especializados.
+
+**dispositivo.js**
+
+Detección del dispositivo a partir del UA, de `navigator.platform` y de `navigator.maxTouchPoints`. Es JavaScript puro (sin DOM) y tiene pruebas propias en `pruebas/dispositivo.test.js`.
+
+Distingue dos cosas que no deben confundirse:
+
+- `esIOS`: iPhone, iPad y iPadOS. Los campos son `readonly` y se escribe con la paleta. iPadOS 13+ se presenta como «Macintosh» en el UA, pero conserva puntos táctiles (`navigator.maxTouchPoints > 1`); un Mac real no tiene ninguno.
+- `esMac`: Mac de escritorio sin pantalla táctil. Los campos son editables con el teclado físico y la paleta matemática no se muestra.
+
+El resto de dispositivos (Windows, Linux, Android) no se ve afectado: conservan los campos editables y la paleta visible.
 
 **matematicas/**
 
@@ -394,9 +407,10 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | El CAS devuelve desigualdades encadenadas cuando las hay: `{0 ≤ x ≤ 2}`. | El normalizador las acepta tal cual; no se separan. |
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
-| El teclado matemático de GeoGebra **no se desactiva con un booleano**: `showKeyboardOnFocus` se lee como cadena (`"false"`, `"true"`, `"auto"`) y `auto` lo mantiene abierto hasta que el usuario lo cierre. Además, con `perspective: "G"` (solo vista gráfica) `detachKeyboard` en `auto` lo engancha al `<body>`, fuera de `#geogebra-container`, y su clase CSS no está documentada. | Se pasa `showKeyboardOnFocus: "false"` y `detachKeyboard: true`; un CSS global oculta cualquier `[class*="keyboard"]` y, en táctil, `ocultarTecladoDeGeoGebra()` lo reconoce por su contenido (las teclas √ y π) y lo oculta. |
-| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En táctil los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
-| Al encender el CAS (`setPerspective("C")`), GeoGebra enfoca la entrada de su vista y en iOS el foco dentro del applet puede abrir además el teclado del sistema sobre la gráfica. | En táctil se marcan `readonly` los campos del applet (los que existen, los que GeoGebra crea después y los que reciban el foco) y se suelta el foco al terminar el encendido (`app.js`, «Campos del applet en táctil»). En escritorio no se toca nada. |
+| El teclado matemático de GeoGebra **no se desactiva con un booleano**: `showKeyboardOnFocus` se lee como cadena (`"false"`, `"true"`, `"auto"`) y `auto` lo mantiene abierto hasta que el usuario lo cierre. Además, con `perspective: "G"` (solo vista gráfica) `detachKeyboard` en `auto` lo engancha al `<body>`, fuera de `#geogebra-container`, y su clase CSS no está documentada. | Se pasa `showKeyboardOnFocus: "false"` y `detachKeyboard: true`, y un CSS global oculta los contenedores con `keyboard` en la clase o el identificador dentro del applet y entre los hijos de `<body>`. En iOS, además, los campos del applet son `readonly` y se les retira el foco. |
+| Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En iOS e iPadOS los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
+| Al encender el CAS (`setPerspective("C")`), GeoGebra enfoca la entrada de su vista y en iOS el foco dentro del applet puede abrir además el teclado del sistema sobre la gráfica. | En iOS se marcan `readonly` los campos del applet (los que existen, los que GeoGebra crea después y los que reciban el foco) y se suelta el foco al terminar el encendido (`app.js`, «Campos del applet en iOS»). En un Mac de escritorio no se toca nada. |
+| `(pointer: coarse)` describe el **puntero primario**: un iPad con teclado o trackpad puede declararlo fino y dejaría de reconocerse como táctil. | La detección no usa esa media query: `app/src/dispositivo.js` combina el UA, `navigator.platform` y `navigator.maxTouchPoints` (iPadOS se presenta como «Macintosh» con puntos táctiles; un Mac real, con 0). En macOS la paleta no se muestra. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
