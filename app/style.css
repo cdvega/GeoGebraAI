@@ -3,14 +3,10 @@
 }
 
 :root {
-    /* Hueco que reserva la paleta matemática. `app.js` activa `con-paleta`
-       cuando la paleta es el teclado del dispositivo (iPhone e iPad); en un Mac
-       de escritorio se queda en 0 y no deja espacio libre. */
+    /* Hueco que reserva la paleta matemática. Lo mide `ajustarAltoPaleta()`
+       (`app.js`) y lo escribe en el elemento raíz: cambia con el diseño del
+       teclado, al girar y al redimensionar. En un Mac, sin paleta, vale 0. */
     --alto-paleta: 0px;
-}
-
-html.con-paleta {
-    --alto-paleta: 92px;
 }
 
 html {
@@ -585,10 +581,6 @@ body > div[id*="keyboard" i] {
 }
 
 @media (max-width: 650px) {
-    html.con-paleta {
-        --alto-paleta: 104px;
-    }
-
     #config-view {
         padding: 20px 14px calc(20px + var(--alto-paleta));
         scroll-padding-bottom: calc(20px + var(--alto-paleta));

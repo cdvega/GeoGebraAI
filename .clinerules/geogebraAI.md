@@ -35,6 +35,7 @@ Referencias oficiales:
 - No introduzcas dependencias externas sin justificación.
 - No modifiques archivos ajenos a la tarea.
 - No elimines funcionalidades que ya estén verificadas.
+- No edites nunca `ToDo.md`: es un archivo del usuario y solo se lee.
 
 ## 4. Arquitectura
 

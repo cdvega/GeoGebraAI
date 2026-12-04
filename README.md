@@ -283,6 +283,7 @@ La página es una columna: cabecera fija arriba y `main` ocupando el resto del a
 
 - `html` y `body` usan `height: 100%`, no `100vh`/`100dvh`: las unidades dinámicas se resuelven de forma distinta según la versión de iOS y dejaban la página más corta que la pantalla.
 - `main` recibe su altura desde JavaScript (`ajustarAltoPrincipal()`, `app/app.js`). GeoGebra cuelga su teclado del `<body>` y, al ser este un contenedor flex, ese elemento le restaba espacio a `main`. El estilo en línea no depende de que el CSS llegue actualizado.
+- `#config-view` reserva el alto real de la paleta matemática en `--alto-paleta`, medido por `ajustarAltoPaleta()` (`app/app.js`). El valor cambia con el diseño del teclado (123, abc, fn), al girar y al redimensionar, así que el final de la configuración siempre puede desplazarse por encima de la paleta. En un Mac, donde no hay paleta, vale 0.
 - Las vistas (`#config-view`, `#graph-view`) son `position: absolute; inset: 0` dentro de `main` (`position: relative`), así ocupan siempre el alto disponible sin depender de porcentajes. Gracias a eso el panel de análisis móvil (`position: absolute; bottom: 0`) se ancla al borde inferior real.
 - `app/index.html` referencia `style.css?v=…` y `app.js?v=…`: la marca se sube en cada despliegue para que el navegador no reutilice CSS o JS antiguos.
 

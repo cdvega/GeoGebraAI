@@ -618,6 +618,12 @@ functionsContainer.addEventListener("focusin", event => {
         }
 
         actualizarCursor(campo);
+
+        // Con la paleta abierta, el campo recién enfocado no debe quedar
+        // detrás de ella. `nearest` no mueve nada si ya está visible.
+        if (esIOS) {
+            campo.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
     }
 });
 
@@ -709,7 +715,34 @@ function moverCursorEnExpresion(delta) {
 const paletaMatematica = document.getElementById("paleta-matematica");
 
 /**
- * Muestra la fila de teclas del diseño elegido (123, abc o fn).
+ * La paleta es fija y tapa el final de la configuración. `#config-view` reserva
+ * su alto real en `--alto-paleta`, que cambia con el diseño (cada teclado tiene
+ * sus filas), al girar o al redimensionar.
+ */
+function ajustarAltoPaleta() {
+    if (!paletaMatematica) return;
+
+    const alto = paletaMatematica.offsetHeight;
+
+    document.documentElement.style.setProperty("--alto-paleta", `${alto}px`);
+}
+
+/**
+ * Mide la paleta cuando cambia su caja (por ejemplo al pasar de un teclado de
+ * tres filas a otro de cuatro).
+ */
+function vigilarAltoPaleta() {
+    if (!paletaMatematica || typeof ResizeObserver !== "function") {
+        return;
+    }
+
+    const observador = new ResizeObserver(() => ajustarAltoPaleta());
+
+    observador.observe(paletaMatematica);
+}
+
+/**
+ * Muestra las filas de teclas del diseño elegido (123, abc o fn).
  */
 function cambiarDiseno(diseno) {
     if (!paletaMatematica) return;
@@ -724,6 +757,8 @@ function cambiarDiseno(diseno) {
     paletaMatematica.querySelectorAll(".paleta-fila").forEach(fila => {
         fila.hidden = fila.dataset.fila !== diseno;
     });
+
+    ajustarAltoPaleta();
 }
 
 if (paletaMatematica) {
@@ -1530,7 +1565,12 @@ function ajustarAltoPrincipal() {
 
 renderFunctions();
 ajustarAltoPrincipal();
+ajustarAltoPaleta();
+vigilarAltoPaleta();
 
 window.addEventListener("resize", ajustarAltoPrincipal);
+window.addEventListener("resize", ajustarAltoPaleta);
 window.addEventListener("orientationchange", ajustarAltoPrincipal);
+window.addEventListener("orientationchange", ajustarAltoPaleta);
+window.addEventListener("load", ajustarAltoPaleta);
 
