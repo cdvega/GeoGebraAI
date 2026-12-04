@@ -2,6 +2,8 @@ import { construirEscena } from "./escena.js";
 import { construirFunciones } from "./escenaFunciones.js";
 import { crearFuncionATrozos, crearFuncionNormal } from "./matematicas/index.js";
 
+export { parametrosDeModelo } from "./escenaFunciones.js";
+
 /**
  * Reconstruye la escena desde cero.
  *

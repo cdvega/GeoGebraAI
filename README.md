@@ -102,6 +102,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Los campos de expresión y de intervalos llevan `inputmode="none"` y `readonly` en iOS e iPadOS: Safari iOS no respeta `inputmode`, así que el `readonly` es lo que garantiza que no aparezcan ni el teclado del sistema ni su barra de accesorios. En iPhone e iPad todo se escribe con la paleta, también si hay un teclado o un trackpad conectados. Fuera de iOS el campo es editable y el teclado (físico o del sistema) funciona con normalidad; un respaldo de `keydown` mantiene operativo un teclado físico en tabletas.
 - La detección del dispositivo está en `src/dispositivo.js` (apartado 4.2). No usa `(pointer: coarse)` porque describe el puntero primario y un iPad con trackpad puede declararlo fino.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
+- El panel se actualiza al mover los deslizadores: registra un listener por parámetro y, tras 250 ms sin cambios, vuelve a consultar el dominio con los valores vigentes y muestra la línea `Parámetros: a = 2; b = −1`. La función dibujada sigue siendo paramétrica: los valores no se sustituyen en el dibujo.
 - Actúa como punto de entrada de la aplicación.
 
 **style.css**
@@ -165,7 +166,7 @@ Puente con la API oficial de GeoGebra:
 - `textoGeoGebra.js`: traducción del AST a sintaxis de GeoGebra, incluidos los tramos con `If` y la conversión angular.
 - `latex.js`: conversión del AST a LaTeX para la leyenda, con la forma simbólica de cada expresión (parámetros incluidos). Las funciones a trozos se escriben con llaves mediante `\begin{cases}`, una fila por tramo.
 - `leyenda.js`: leyenda de la esquina superior izquierda con el nombre, la forma simbólica y el color de cada función, anclada con `Corner(1, 4)` y sin sustituir los valores de los parámetros. La separación entre entradas tiene en cuenta las filas que ocupa cada una; si el renderizador rechazara las llaves, se reintenta con la forma en línea.
-- `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial.
+- `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial, y lectura de sus valores actuales (`getValue`, con respaldo en el XML) para el panel de análisis.
 - `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
 - `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar.
 - Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
@@ -177,7 +178,7 @@ La conversión angular es necesaria porque la API no ofrece un método documenta
 Contiene las consultas de análisis delegadas en GeoGebra:
 
 - `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo. También convierte las cotas de cada tramo (`x ≥ 0`, `x < 2`) en condiciones.
-- `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos.
+- `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos. El CAS resuelve los parámetros con el valor vigente de cada deslizador, así que el panel puede repetir la consulta cuando cambian.
 - `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
 
 No calcula nada por su cuenta: la resolución corresponde al CAS.
@@ -187,8 +188,9 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 - `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`. Solo formatea: no resuelve ni simplifica.
 - `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`, `sqrt(3)`, `√3`, `log(2, x)`) como un AST de presentación, para poder formatearlo. Entiende las funciones que escribe el CAS, de modo que las raíces y los logaritmos se dibujan como tales y no como un símbolo con un número al lado. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
 - `insercion.js`: inserción de texto en un campo a partir de la posición del cursor y de la selección (`insertarTexto`, `borrarAnterior`). Es JS puro con pruebas; lo usa la paleta matemática de la pantalla de configuración, que inserta símbolos y funciones en el campo de expresión activo sin quitarle el foco.
+- `parametros.js`: escribe la línea de parámetros del panel (`a = 2; b = −1`), redondeando el ruido de coma flotante. Solo formatea: no calcula ni inventa valores.
 
-El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
+El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
 
 ### 4.3. Carpeta app/src/matematicas/
 
@@ -412,10 +414,16 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En iOS e iPadOS los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
 | Al encender el CAS (`setPerspective("C")`), GeoGebra enfoca la entrada de su vista y en iOS el foco dentro del applet puede abrir además el teclado del sistema sobre la gráfica. | En iOS se marcan `readonly` los campos del applet (los que existen, los que GeoGebra crea después y los que reciban el foco) y se suelta el foco al terminar el encendido (`app.js`, «Campos del applet en iOS»). En un Mac de escritorio no se toca nada. |
 | `(pointer: coarse)` describe el **puntero primario**: un iPad con teclado o trackpad puede declararlo fino y dejaría de reconocerse como táctil. | La detección no usa esa media query: `app/src/dispositivo.js` combina el UA, `navigator.platform` y `navigator.maxTouchPoints` (iPadOS se presenta como «Macintosh» con puntos táctiles; un Mac real, con 0). En macOS la paleta no se muestra. |
+| `api.getValue(nombre)` devuelve el valor numérico de un deslizador; `getValueString` devuelve `a = 1`, con el nombre incluido. | El panel lee el número con `getValue` y recurre al XML si no estuviera disponible. |
+| `registerObjectUpdateListener(nombre, fn)` se dispara al cambiar un deslizador (varias veces por arrastre) y se desregistra solo cuando el objeto se elimina o se limpia la construcción. | El panel registra un listener por parámetro y no acumula escuchas al reconstruir; un retardo de 250 ms evita consultar el CAS en cada paso. |
+| El CAS resuelve los parámetros con el valor vigente del deslizador: `Solve(x > a, x)` → `{x > 1}` y, tras `setValue("a", 3)`, `{x > 3}`. | No hace falta sustituir valores en JavaScript: basta repetir la consulta cuando cambia el deslizador. |
+| Una condición booleana con un deslizador también se resuelve: `a >= 0` → `true` con `a = 3` y `false` con `a = -1`. | Queda disponible para comprobar condiciones que solo dependen de un parámetro. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
 **Comprobado en la etapa 3 (3.0):** el CAS se enciende con el método `api.setPerspective("C")` y sigue respondiendo al volver a `"G"`; `evalCommandCAS` devuelve `"?"` mientras la vista CAS no exista; `Solve(condición, x)` devuelve un conjunto entre llaves (`{x < 1, x > 1}`); las inecuaciones periódicas se resuelven dentro de un periodo; `Domain()` no existe. El puente está en `app/src/geogebra/cas.js`.
+
+**Comprobado con deslizadores:** `getValue("a")` devuelve el valor del deslizador (`getValueString` incluye el nombre); `registerObjectUpdateListener("a", fn)` se dispara al cambiarlo y se desregistra al limpiar la construcción; el CAS resuelve los parámetros con su valor vigente (`Solve(x > a, x)` → `{x > 1}` y `{x > 3}` tras mover `a`; `a >= 0` → `true`/`false`). El panel usa estas comprobaciones para actualizar la línea de parámetros y el dominio.
 
 ## 7. Reconstrucción de escenas
 
@@ -622,3 +630,4 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - ¿Cómo se limpia una celda del CAS para que no se acumulen resultados entre reconstrucciones?
 - ¿La salida del CAS usa la misma sintaxis que la entrada o hay que traducirla para mostrarla?
 - ¿Qué devuelve exactamente en un límite indeterminado: `?`, `undefined` u otra marca?
+- Las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`) se anotan y el CAS ya sabe resolver `a ≥ 0` como `true`/`false`; falta incorporar esa comprobación al dominio para que un parámetro negativo lo vacíe.

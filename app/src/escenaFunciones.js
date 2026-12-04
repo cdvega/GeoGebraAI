@@ -22,7 +22,7 @@ import { colorFuncion, crearLeyenda } from "./geogebra/leyenda.js";
 import { textoFuncion } from "./geogebra/textoGeoGebra.js";
 import { detectarUnidadAngular } from "./geogebra/unidadAngular.js";
 
-function parametrosDe(modelo) {
+export function parametrosDeModelo(modelo) {
     if (modelo.tipo === "normal") {
         return modelo.expresion.parametros;
     }
@@ -56,7 +56,7 @@ export function construirFunciones(api, funciones) {
 
     const unidadAngular = detectarUnidadAngular(api);
 
-    const parametros = funciones.flatMap(({ modelo }) => parametrosDe(modelo));
+    const parametros = funciones.flatMap(({ modelo }) => parametrosDeModelo(modelo));
     const deslizadores = crearDeslizadores(api, parametros);
 
     const advertencias = [

@@ -1,5 +1,6 @@
 import {
     crearModelos,
+    parametrosDeModelo,
     representarFunciones
 } from "./src/main.js";
 import { activarCAS } from "./src/geogebra/cas.js";
@@ -9,6 +10,8 @@ import { textoLeyenda } from "./src/geogebra/latex.js";
 import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
 import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
 import { detectarDispositivo } from "./src/dispositivo.js";
+import { leerValores } from "./src/geogebra/deslizadores.js";
+import { lineaParametros } from "./src/presentacion/parametros.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -43,6 +46,13 @@ let functions = [createFunction(1)];
 let appletCreated = false;
 let apiGeoGebra = null;
 let modelosActuales = [];
+
+// Estado del análisis dinámico con parámetros.
+let unidadAngularPanel = null;
+let nombresParametrosPanel = [];
+let ultimosValoresPanel = new Map();
+let temporizadorParametros = null;
+let generacionAnalisis = 0;
 
 // --------------------------------------------------
 // MODELO DE DATOS
@@ -930,6 +940,12 @@ document.getElementById("close-help").addEventListener("click", () => {
 // --------------------------------------------------
 
 function showConfiguration() {
+    generacionAnalisis += 1;
+    clearTimeout(temporizadorParametros);
+    temporizadorParametros = null;
+    nombresParametrosPanel = [];
+    ultimosValoresPanel = new Map();
+
     graphView.classList.add("hidden");
     configView.classList.remove("hidden");
     alternarPanelAnalisis(false);
@@ -992,6 +1008,8 @@ function construirEscenaActual() {
         console.log("Funciones representadas:", informe);
         console.log("Objetos de la construcción:", objetos);
 
+        prepararAnalisisParametros(apiGeoGebra, informe.unidadAngular);
+
         analizarDominioActual(
             apiGeoGebra,
             modelosActuales[0].modelo,
@@ -1044,6 +1062,140 @@ function alternarPanelAnalisis(abrir) {
 }
 
 // --------------------------------------------------
+// ANÁLISIS DINÁMICO DE LOS PARÁMETROS
+// --------------------------------------------------
+
+/**
+ * Prepara la escucha de los parámetros de la función que analiza el panel.
+ *
+ * Se registra un listener por deslizador. GeoGebra los desregistra solo cuando
+ * el objeto se elimina o se limpia la construcción (`newConstruction()`), así
+ * que una reconstrucción no acumula escuchas.
+ */
+function prepararAnalisisParametros(api, unidadAngular) {
+    const modelo = modelosActuales[0]?.modelo;
+
+    generacionAnalisis += 1;
+    clearTimeout(temporizadorParametros);
+    temporizadorParametros = null;
+
+    unidadAngularPanel = unidadAngular ?? null;
+    nombresParametrosPanel = modelo
+        ? [...new Set(parametrosDeModelo(modelo).map(parametro => parametro.nombre))]
+        : [];
+    ultimosValoresPanel = new Map();
+
+    if (typeof api?.registerObjectUpdateListener !== "function") {
+        console.warn(
+            "El applet no ofrece registerObjectUpdateListener: el panel no se actualizará con los deslizadores."
+        );
+        return;
+    }
+
+    nombresParametrosPanel.forEach(nombre => {
+        try {
+            api.registerObjectUpdateListener(nombre, manejarCambioParametro);
+        } catch (error) {
+            console.warn(
+                `No se pudo escuchar el parámetro «${nombre}».`,
+                error
+            );
+        }
+    });
+}
+
+/** Espera tras el último cambio antes de volver a consultar el CAS. */
+const ESPERA_PARAMETROS = 250;
+
+function manejarCambioParametro() {
+    if (!apiGeoGebra || modelosActuales.length === 0) return;
+
+    const generacion = generacionAnalisis;
+
+    clearTimeout(temporizadorParametros);
+    temporizadorParametros = setTimeout(() => {
+        temporizadorParametros = null;
+
+        if (generacion !== generacionAnalisis) return;
+
+        refrescarAnalisis();
+    }, ESPERA_PARAMETROS);
+}
+
+function mismosValores(actuales, anteriores) {
+    if (actuales.size !== anteriores.size) return false;
+
+    for (const [nombre, valor] of actuales) {
+        const previo = anteriores.get(nombre);
+
+        if (!Number.isFinite(previo) || Math.abs(previo - valor) > 1e-9) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function lineasDeParametros(valores, faltantes) {
+    const lineas = [];
+
+    if (faltantes.length > 0) {
+        lineas.push(`No se pudo leer el valor de: ${faltantes.join(", ")}.`);
+    }
+
+    const linea = lineaParametros(valores);
+
+    if (linea !== null) {
+        lineas.push(linea);
+    }
+
+    return lineas;
+}
+
+/**
+ * Recalcula el dominio con los valores actuales de los deslizadores.
+ *
+ * El CAS resuelve los parámetros con su valor vigente (comprobado: `Solve` con
+ * un deslizador devuelve la condición numérica), así que basta con repetir la
+ * consulta. No se sustituye nada en JavaScript ni se inventa ningún valor.
+ */
+function refrescarAnalisis() {
+    const api = apiGeoGebra;
+    const modelo = modelosActuales[0]?.modelo;
+
+    if (!api || !modelo) return;
+
+    const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
+
+    if (faltantes.length === 0 && mismosValores(valores, ultimosValoresPanel)) {
+        return;
+    }
+
+    ultimosValoresPanel = valores;
+
+    try {
+        const informe = analizarDominio(api, modelo, {
+            unidadAngular: unidadAngularPanel
+        });
+
+        mostrarAnalisis(
+            [...lineasDeParametros(valores, faltantes), ...lineasDeDominio(informe)],
+            tituloDeFuncion(modelo)
+        );
+    } catch (error) {
+        console.error("No se pudo actualizar el análisis del dominio:", error);
+
+        mostrarAnalisis(
+            [
+                ...lineasDeParametros(valores, faltantes),
+                "Dominio: error al consultar el CAS."
+            ],
+            tituloDeFuncion(modelo)
+        );
+    }
+}
+
+// --------------------------------------------------
 // ANÁLISIS DEL DOMINIO
 // --------------------------------------------------
 
@@ -1055,8 +1207,15 @@ function alternarPanelAnalisis(abrir) {
  */
 async function analizarDominioActual(api, modelo, unidadAngular) {
     const titulo = tituloDeFuncion(modelo);
+    const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
+    const lineasParametros = lineasDeParametros(valores, faltantes);
 
-    mostrarAnalisis(["Calculando el dominio…"], titulo);
+    ultimosValoresPanel = valores;
+
+    mostrarAnalisis(
+        [...lineasParametros, "Calculando el dominio…"],
+        titulo
+    );
 
     if (!modelo) {
         mostrarAnalisis([]);
@@ -1068,7 +1227,10 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
     soltarFocoDelApplet();
 
     if (!activo) {
-        mostrarAnalisis(["Dominio: sin datos (el CAS no responde)."], titulo);
+        mostrarAnalisis(
+            [...lineasParametros, "Dominio: sin datos (el CAS no responde)."],
+            titulo
+        );
         return;
     }
 
@@ -1081,10 +1243,16 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
             console.warn("Advertencias del dominio:", informe.advertencias);
         }
 
-        mostrarAnalisis(lineasDeDominio(informe), titulo);
+        mostrarAnalisis(
+            [...lineasParametros, ...lineasDeDominio(informe)],
+            titulo
+        );
     } catch (error) {
         console.error(error);
-        mostrarAnalisis(["Dominio: error al consultar el CAS."], titulo);
+        mostrarAnalisis(
+            [...lineasParametros, "Dominio: error al consultar el CAS."],
+            titulo
+        );
     }
 }
 

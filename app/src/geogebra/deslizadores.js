@@ -12,7 +12,7 @@
  * objetos con el mismo nombre.
  */
 
-import { ejecutar, formatearNumero } from "./comandos.js";
+import { ejecutar, formatearNumero, leerValorDeXML } from "./comandos.js";
 
 const NOMBRES_RESERVADOS = Object.freeze(["x", "pi", "e", "true", "false"]);
 
@@ -106,4 +106,49 @@ export function crearDeslizadores(api, parametros) {
         nombres: [...porNombre.keys()],
         advertencias
     };
+}
+
+/**
+ * Lee el valor actual de un deslizador.
+ *
+ * `getValue()` está documentado y devuelve el número del objeto (comprobado
+ * con deslizadores en el applet). Si no estuviera disponible o no devolviera un
+ * número, se recurre al XML, que ya se usa en el resto del puente.
+ *
+ * Nunca se inventa un valor: si no se puede leer, devuelve null.
+ */
+function leerValor(api, nombre) {
+    try {
+        const valor = api.getValue(nombre);
+
+        if (typeof valor === "number" && Number.isFinite(valor)) {
+            return valor;
+        }
+    } catch (error) {
+        // Se intenta con el XML.
+    }
+
+    return leerValorDeXML(api, nombre);
+}
+
+/**
+ * Lee los valores actuales de los deslizadores indicados.
+ *
+ * Devuelve un mapa nombre → valor y la lista de los que no se han podido leer.
+ */
+export function leerValores(api, nombres) {
+    const valores = new Map();
+    const faltantes = [];
+
+    (nombres ?? []).forEach(nombre => {
+        const valor = leerValor(api, nombre);
+
+        if (Number.isFinite(valor)) {
+            valores.set(nombre, valor);
+        } else {
+            faltantes.push(nombre);
+        }
+    });
+
+    return { valores, faltantes };
 }
