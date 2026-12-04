@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Descartes</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
-    <link rel="stylesheet" href="./style.css?v=20260412d">
+    <link rel="stylesheet" href="./style.css?v=20260412e">
 </head>
 
 <body>
@@ -51,7 +51,7 @@
                 </div>
 
                 <div class="paleta-filas">
-                    <div class="paleta-fila paleta-fila--rejilla" data-fila="numeros">
+                    <div class="paleta-fila" data-fila="numeros">
                         <button type="button" class="paleta-tecla" data-insertar="7">7</button>
                         <button type="button" class="paleta-tecla" data-insertar="8">8</button>
                         <button type="button" class="paleta-tecla" data-insertar="9">9</button>
@@ -59,7 +59,7 @@
                         <button type="button" class="paleta-tecla" data-insertar=")">)</button>
                     </div>
 
-                    <div class="paleta-fila paleta-fila--rejilla" data-fila="numeros">
+                    <div class="paleta-fila" data-fila="numeros">
                         <button type="button" class="paleta-tecla" data-insertar="4">4</button>
                         <button type="button" class="paleta-tecla" data-insertar="5">5</button>
                         <button type="button" class="paleta-tecla" data-insertar="6">6</button>
@@ -67,7 +67,7 @@
                         <button type="button" class="paleta-tecla" data-insertar="-">−</button>
                     </div>
 
-                    <div class="paleta-fila paleta-fila--rejilla" data-fila="numeros">
+                    <div class="paleta-fila" data-fila="numeros">
                         <button type="button" class="paleta-tecla" data-insertar="1">1</button>
                         <button type="button" class="paleta-tecla" data-insertar="2">2</button>
                         <button type="button" class="paleta-tecla" data-insertar="3">3</button>
@@ -75,7 +75,7 @@
                         <button type="button" class="paleta-tecla" data-insertar="/">÷</button>
                     </div>
 
-                    <div class="paleta-fila paleta-fila--rejilla" data-fila="numeros">
+                    <div class="paleta-fila" data-fila="numeros">
                         <button type="button" class="paleta-tecla" data-insertar="0">0</button>
                         <button type="button" class="paleta-tecla" data-insertar=".">.</button>
                         <button type="button" class="paleta-tecla" data-insertar=", ">,</button>
@@ -84,33 +84,39 @@
                     </div>
 
                     <div class="paleta-fila" data-fila="letras" hidden>
-                        <button type="button" class="paleta-tecla" data-insertar="a">a</button>
-                        <button type="button" class="paleta-tecla" data-insertar="b">b</button>
-                        <button type="button" class="paleta-tecla" data-insertar="c">c</button>
-                        <button type="button" class="paleta-tecla" data-insertar="d">d</button>
+                        <button type="button" class="paleta-tecla" data-insertar="q">q</button>
+                        <button type="button" class="paleta-tecla" data-insertar="w">w</button>
                         <button type="button" class="paleta-tecla" data-insertar="e">e</button>
+                        <button type="button" class="paleta-tecla" data-insertar="r">r</button>
+                        <button type="button" class="paleta-tecla" data-insertar="t">t</button>
+                        <button type="button" class="paleta-tecla" data-insertar="y">y</button>
+                        <button type="button" class="paleta-tecla" data-insertar="u">u</button>
+                        <button type="button" class="paleta-tecla" data-insertar="i">i</button>
+                        <button type="button" class="paleta-tecla" data-insertar="o">o</button>
+                        <button type="button" class="paleta-tecla" data-insertar="p">p</button>
+                    </div>
+
+                    <div class="paleta-fila" data-fila="letras" hidden>
+                        <button type="button" class="paleta-tecla" data-insertar="a">a</button>
+                        <button type="button" class="paleta-tecla" data-insertar="s">s</button>
+                        <button type="button" class="paleta-tecla" data-insertar="d">d</button>
                         <button type="button" class="paleta-tecla" data-insertar="f">f</button>
                         <button type="button" class="paleta-tecla" data-insertar="g">g</button>
                         <button type="button" class="paleta-tecla" data-insertar="h">h</button>
-                        <button type="button" class="paleta-tecla" data-insertar="i">i</button>
                         <button type="button" class="paleta-tecla" data-insertar="j">j</button>
                         <button type="button" class="paleta-tecla" data-insertar="k">k</button>
                         <button type="button" class="paleta-tecla" data-insertar="l">l</button>
-                        <button type="button" class="paleta-tecla" data-insertar="m">m</button>
-                        <button type="button" class="paleta-tecla" data-insertar="n">n</button>
                         <button type="button" class="paleta-tecla" data-insertar="ñ">ñ</button>
-                        <button type="button" class="paleta-tecla" data-insertar="o">o</button>
-                        <button type="button" class="paleta-tecla" data-insertar="p">p</button>
-                        <button type="button" class="paleta-tecla" data-insertar="q">q</button>
-                        <button type="button" class="paleta-tecla" data-insertar="r">r</button>
-                        <button type="button" class="paleta-tecla" data-insertar="s">s</button>
-                        <button type="button" class="paleta-tecla" data-insertar="t">t</button>
-                        <button type="button" class="paleta-tecla" data-insertar="u">u</button>
-                        <button type="button" class="paleta-tecla" data-insertar="v">v</button>
-                        <button type="button" class="paleta-tecla" data-insertar="w">w</button>
-                        <button type="button" class="paleta-tecla" data-insertar="x">x</button>
-                        <button type="button" class="paleta-tecla" data-insertar="y">y</button>
+                    </div>
+
+                    <div class="paleta-fila" data-fila="letras" hidden>
                         <button type="button" class="paleta-tecla" data-insertar="z">z</button>
+                        <button type="button" class="paleta-tecla" data-insertar="x">x</button>
+                        <button type="button" class="paleta-tecla" data-insertar="c">c</button>
+                        <button type="button" class="paleta-tecla" data-insertar="v">v</button>
+                        <button type="button" class="paleta-tecla" data-insertar="b">b</button>
+                        <button type="button" class="paleta-tecla" data-insertar="n">n</button>
+                        <button type="button" class="paleta-tecla" data-insertar="m">m</button>
                     </div>
 
                     <div class="paleta-fila" data-fila="funciones" hidden>
@@ -118,15 +124,21 @@
                         <button type="button" class="paleta-tecla" data-insertar="pi">π</button>
                         <button type="button" class="paleta-tecla" data-insertar="e">e</button>
                         <button type="button" class="paleta-tecla" data-insertar="sqrt()" data-retroceso="1">√</button>
+                        <button type="button" class="paleta-tecla" data-insertar="abs()" data-retroceso="1">abs</button>
+                    </div>
+
+                    <div class="paleta-fila" data-fila="funciones" hidden>
                         <button type="button" class="paleta-tecla" data-insertar="sin()" data-retroceso="1">sin</button>
                         <button type="button" class="paleta-tecla" data-insertar="cos()" data-retroceso="1">cos</button>
                         <button type="button" class="paleta-tecla" data-insertar="tan()" data-retroceso="1">tan</button>
+                        <button type="button" class="paleta-tecla" data-insertar="ln()" data-retroceso="1">ln</button>
+                        <button type="button" class="paleta-tecla" data-insertar="log()" data-retroceso="1">log</button>
+                    </div>
+
+                    <div class="paleta-fila" data-fila="funciones" hidden>
                         <button type="button" class="paleta-tecla" data-insertar="asin()" data-retroceso="1">asin</button>
                         <button type="button" class="paleta-tecla" data-insertar="acos()" data-retroceso="1">acos</button>
                         <button type="button" class="paleta-tecla" data-insertar="atan()" data-retroceso="1">atan</button>
-                        <button type="button" class="paleta-tecla" data-insertar="ln()" data-retroceso="1">ln</button>
-                        <button type="button" class="paleta-tecla" data-insertar="log()" data-retroceso="1">log</button>
-                        <button type="button" class="paleta-tecla" data-insertar="abs()" data-retroceso="1">abs</button>
                         <button type="button" class="paleta-tecla" data-insertar="exp()" data-retroceso="1">exp</button>
                         <button type="button" class="paleta-tecla" data-insertar="raiz()" data-retroceso="1">raiz</button>
                     </div>
@@ -247,7 +259,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"></script>
     <script src="https://www.geogebra.org/apps/deployggb.js"></script>
-    <script type="module" src="./app.js?v=20260412d"></script>
+    <script type="module" src="./app.js?v=20260412e"></script>
 
 </body>
 

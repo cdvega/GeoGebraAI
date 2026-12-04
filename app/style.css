@@ -171,23 +171,15 @@ html.con-paleta .paleta-matematica {
 .paleta-fila {
     display: flex;
     gap: 6px;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 2px;
 }
 
 .paleta-fila[hidden] {
     display: none;
 }
 
-/* Teclado de varias filas: las teclas se reparten el ancho y no hay scroll.
-   Los diseños que todavía no se han convertido conservan su fila desplazable. */
-.paleta-fila--rejilla {
-    overflow-x: visible;
-    padding-bottom: 0;
-}
-
-.paleta-fila--rejilla > .paleta-tecla {
+/* Las teclas se reparten el ancho de la fila: sin scroll horizontal, también en
+   el QWERTY de diez columnas. El alto táctil de 44 px se conserva. */
+.paleta-fila > .paleta-tecla {
     flex: 1 1 0;
     min-width: 0;
     padding: 0 4px;
