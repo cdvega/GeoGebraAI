@@ -540,7 +540,8 @@ body > div[id*="keyboard" i] {
        Con `position: relative` volvía al flujo, el `inset: 0` de `.view` se
        ignoraba y la vista se quedaba con el alto de su contenido. */
 
-    /* El panel se superpone a la gráfica: no le quita tamaño. */
+    /* El panel se superpone a la gráfica: no le quita tamaño. Abierto ocupa el
+       48 % del alto (un 20 % menos que antes) para dejar más gráfica visible. */
     .analysis-panel {
         position: absolute;
         left: 0;
@@ -549,7 +550,7 @@ body > div[id*="keyboard" i] {
         z-index: 50;
         width: 100%;
         flex: none;
-        height: 60%;
+        height: 48%;
         max-height: calc(100% - 54px);
         padding: 8px 14px;
         border-left: 0;
