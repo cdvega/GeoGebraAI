@@ -16,6 +16,7 @@ const PRUEBA = "1 + 1";
 const RESPUESTA_ESPERADA = "2";
 
 let casActivado = false;
+let activacionEnCurso = null;
 
 /**
  * Indica si el applet ofrece los métodos necesarios para usar el CAS.
@@ -59,14 +60,7 @@ export function consultarCAS(api, entrada) {
     return { estado: "ok", valor: texto };
 }
 
-/**
- * Enciende el CAS una sola vez y deja el applet en la vista gráfica.
- *
- * La vista CAS puede tardar en arrancar, así que la prueba se repite hasta
- * obtener un resultado conocido. El resultado se guarda para no repetir el
- * proceso en cada reconstrucción.
- */
-export async function activarCAS(api, { intentos = 15, espera = 100 } = {}) {
+async function encenderCAS(api, { intentos = 50, espera = 100 } = {}) {
     if (!tieneCAS(api)) {
         return false;
     }
@@ -94,4 +88,33 @@ export async function activarCAS(api, { intentos = 15, espera = 100 } = {}) {
     }
 
     return casActivado;
+}
+
+/**
+ * Enciende el CAS una sola vez y deja el applet en la vista gráfica.
+ *
+ * La vista CAS puede tardar en arrancar, así que la prueba se repite hasta
+ * obtener un resultado conocido (5 s como máximo). El resultado se guarda para
+ * no repetir el proceso en cada reconstrucción y, si el encendido ya está en
+ * curso, las llamadas concurrentes esperan al mismo intento en lugar de
+ * competir por la vista CAS.
+ */
+export function activarCAS(api, opciones = {}) {
+    if (!tieneCAS(api)) {
+        return Promise.resolve(false);
+    }
+
+    if (casActivado) {
+        return Promise.resolve(true);
+    }
+
+    if (activacionEnCurso !== null) {
+        return activacionEnCurso;
+    }
+
+    activacionEnCurso = encenderCAS(api, opciones).finally(() => {
+        activacionEnCurso = null;
+    });
+
+    return activacionEnCurso;
 }

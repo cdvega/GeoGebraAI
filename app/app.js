@@ -5,6 +5,14 @@ import {
 } from "./src/main.js";
 import { activarCAS } from "./src/geogebra/cas.js";
 import { analizarDominio } from "./src/analisis/dominio.js";
+import { analizarFronteras } from "./src/analisis/fronteras.js";
+import { analizarAsintotas } from "./src/analisis/asintotas.js";
+import {
+    borrarAsintotasDibujadas,
+    dibujarAsintotas
+} from "./src/geogebra/asintotas.js";
+import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
+import { lineasDeAsintotas } from "./src/presentacion/asintotas.js";
 import { estructurarConjunto } from "./src/analisis/conjuntos.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
 import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
@@ -81,7 +89,21 @@ function createPiece() {
 // REPRESENTACIÓN DE LA INTERFAZ
 // --------------------------------------------------
 
+function textoDeCampo(valor) {
+    return typeof valor === "string" ? valor : "";
+}
+
 function renderFunctions() {
+    // Recupera valores corruptos de sesiones anteriores (por ejemplo, un
+    // booleano false que llegó a un límite de tramo).
+    functions.forEach(func => {
+        func.pieces.forEach(piece => {
+            piece.expression = textoDeCampo(piece.expression);
+            piece.lower = textoDeCampo(piece.lower);
+            piece.upper = textoDeCampo(piece.upper);
+        });
+    });
+
     functionsContainer.innerHTML = "";
 
     functions.forEach(func => {
@@ -232,7 +254,7 @@ function renderPiece(func, piece, index) {
                     data-function="${func.id}"
                     data-piece="${index}"
                     placeholder="Ejemplo: x^2 + 1"
-                    value="${escapeHTML(piece.expression)}"
+                    value="${escapeHTML(textoDeCampo(piece.expression))}"
                     autocorrect="off"
                     autocapitalize="off"
                     autocomplete="off"
@@ -258,7 +280,7 @@ function renderPiece(func, piece, index) {
                             data-function="${func.id}"
                             data-piece="${index}"
                             placeholder="Ejemplo: -2"
-                            value="${escapeHTML(piece.lower)}"
+                            value="${escapeHTML(textoDeCampo(piece.lower))}"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
@@ -303,7 +325,7 @@ function renderPiece(func, piece, index) {
                             data-function="${func.id}"
                             data-piece="${index}"
                             placeholder="Ejemplo: 2"
-                            value="${escapeHTML(piece.upper)}"
+                            value="${escapeHTML(textoDeCampo(piece.upper))}"
                             autocorrect="off"
                             autocapitalize="off"
                             autocomplete="off"
@@ -399,8 +421,10 @@ functionsContainer.addEventListener("change", event => {
         return;
     }
 
-    // Datos de los tramos: casillas de los extremos del intervalo
-    if (element.dataset.piece !== undefined) {
+    // Datos de los tramos: solo las casillas de los extremos del intervalo.
+    // Los campos de texto de los límites también llevan data-piece/data-field,
+    // pero su valor se actualiza en «input»; aquí solo cuentan las casillas.
+    if (element.type === "checkbox" && element.dataset.piece !== undefined) {
         const piece = func.pieces[Number(element.dataset.piece)];
 
         if (!piece) return;
@@ -946,7 +970,7 @@ function construirEscenaActual() {
         const analizada = funcionUno();
 
         if (analizada) {
-            analizarDominioActual(
+            analizarFuncionActual(
                 apiGeoGebra,
                 analizada.modelo,
                 informe.unidadAngular
@@ -1098,7 +1122,54 @@ function lineasDeParametros(valores, faltantes) {
 }
 
 /**
- * Recalcula el dominio con los valores actuales de los deslizadores.
+ * Calcula las fronteras y las convierte en líneas. Un fallo de los límites no
+ * debe vaciar el dominio: se devuelve una línea de aviso.
+ */
+function lineasDeFronterasSeguras(api, modelo, unidadAngular) {
+    try {
+        const informe = analizarFronteras(api, modelo, {
+            unidadAngular,
+            id: 1
+        });
+
+        return lineasDeFronteras(informe);
+    } catch (error) {
+        console.error("No se pudieron analizar las fronteras:", error);
+
+        return ["Fronteras: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Calcula las asíntotas, las dibuja en la vista gráfica y las convierte en
+ * líneas del panel. Un fallo no debe vaciar el resto del análisis: se borran
+ * las rectas anteriores y se devuelve una línea de aviso.
+ */
+function lineasDeAsintotasSeguras(api, modelo, unidadAngular, informeDominio) {
+    try {
+        const informe = analizarAsintotas(api, modelo, {
+            unidadAngular,
+            id: 1,
+            informeDominio
+        });
+        const dibujo = dibujarAsintotas(api, informe);
+
+        if (dibujo.advertencias.length > 0) {
+            console.warn("Advertencias al dibujar las asíntotas:", dibujo.advertencias);
+        }
+
+        return lineasDeAsintotas(informe);
+    } catch (error) {
+        console.error("No se pudieron analizar las asíntotas:", error);
+        borrarAsintotasDibujadas(api);
+
+        return ["Asíntotas: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Recalcula el dominio, las fronteras y las asíntotas con los valores
+ * actuales de los deslizadores.
  *
  * El CAS resuelve los parámetros con su valor vigente (comprobado: `Solve` con
  * un deslizador devuelve la condición numérica), así que basta con repetir la
@@ -1122,18 +1193,34 @@ function refrescarAnalisis() {
         const informe = analizarDominio(api, modelo, {
             unidadAngular: unidadAngularPanel
         });
-
-        mostrarAnalisis(
-            [...lineasDeParametros(valores, faltantes), ...lineasDeDominio(informe)],
-            tituloDeFuncion(modelo)
+        const lineasFronteras = lineasDeFronterasSeguras(
+            api,
+            modelo,
+            unidadAngularPanel
         );
-    } catch (error) {
-        console.error("No se pudo actualizar el análisis del dominio:", error);
+        const lineasAsintotas = lineasDeAsintotasSeguras(
+            api,
+            modelo,
+            unidadAngularPanel,
+            informe
+        );
 
         mostrarAnalisis(
             [
                 ...lineasDeParametros(valores, faltantes),
-                "Dominio: error al consultar el CAS."
+                ...lineasDeDominio(informe),
+                ...lineasFronteras,
+                ...lineasAsintotas
+            ],
+            tituloDeFuncion(modelo)
+        );
+    } catch (error) {
+        console.error("No se pudo actualizar el análisis:", error);
+
+        mostrarAnalisis(
+            [
+                ...lineasDeParametros(valores, faltantes),
+                "Análisis: error al consultar el CAS."
             ],
             tituloDeFuncion(modelo)
         );
@@ -1141,16 +1228,17 @@ function refrescarAnalisis() {
 }
 
 // --------------------------------------------------
-// ANÁLISIS DEL DOMINIO
+// ANÁLISIS DE LA FUNCIÓN
 // --------------------------------------------------
 
 /**
- * Calcula el dominio con el CAS y lo muestra en el panel junto a la gráfica.
+ * Calcula el dominio, las fronteras y las asíntotas de f_1 con el CAS y los
+ * muestra en el panel junto a la gráfica.
  *
- * Un fallo del CAS no interrumpe la representación: solo deja el dominio sin
- * datos, como exige el protocolo de la etapa 3.
+ * Un fallo del CAS no interrumpe la representación: solo deja sin datos la
+ * parte afectada, como exige el protocolo de la etapa 3.
  */
-async function analizarDominioActual(api, modelo, unidadAngular) {
+async function analizarFuncionActual(api, modelo, unidadAngular) {
     const titulo = tituloDeFuncion(modelo);
     const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
     const lineasParametros = lineasDeParametros(valores, faltantes);
@@ -1158,7 +1246,7 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
     ultimosValoresPanel = valores;
 
     mostrarAnalisis(
-        [...lineasParametros, "Calculando el dominio…"],
+        [...lineasParametros, "Calculando el análisis…"],
         titulo
     );
 
@@ -1167,13 +1255,21 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
         return;
     }
 
-    const activo = await activarCAS(api);
+    let activo = await activarCAS(api);
+
+    if (!activo) {
+        // En el primer arranque, el applet puede tardar más que el margen
+        // inicial en habilitar la vista CAS. Se reintenta una vez antes de
+        // dejar el panel sin datos.
+        await new Promise(resolver => setTimeout(resolver, 1000));
+        activo = await activarCAS(api);
+    }
 
     soltarFocoDelApplet();
 
     if (!activo) {
         mostrarAnalisis(
-            [...lineasParametros, "Dominio: sin datos (el CAS no responde)."],
+            [...lineasParametros, "Análisis: sin datos (el CAS no responde)."],
             titulo
         );
         return;
@@ -1181,6 +1277,17 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
 
     try {
         const informe = analizarDominio(api, modelo, { unidadAngular });
+        const lineasFronteras = lineasDeFronterasSeguras(
+            api,
+            modelo,
+            unidadAngular
+        );
+        const lineasAsintotas = lineasDeAsintotasSeguras(
+            api,
+            modelo,
+            unidadAngular,
+            informe
+        );
 
         console.log("Análisis del dominio:", informe);
 
@@ -1189,13 +1296,18 @@ async function analizarDominioActual(api, modelo, unidadAngular) {
         }
 
         mostrarAnalisis(
-            [...lineasParametros, ...lineasDeDominio(informe)],
+            [
+                ...lineasParametros,
+                ...lineasDeDominio(informe),
+                ...lineasFronteras,
+                ...lineasAsintotas
+            ],
             titulo
         );
     } catch (error) {
         console.error(error);
         mostrarAnalisis(
-            [...lineasParametros, "Dominio: error al consultar el CAS."],
+            [...lineasParametros, "Análisis: error al consultar el CAS."],
             titulo
         );
     }
@@ -1287,6 +1399,15 @@ function mostrarAnalisis(lineas, titulo = null) {
 
         if (linea !== null && typeof linea === "object" && linea.html !== undefined) {
             parrafo.innerHTML = linea.html;
+        } else if (linea !== null && typeof linea === "object"
+            && typeof linea.latex === "string") {
+            const html = latexAHtml(linea.latex);
+
+            if (html === null) {
+                parrafo.textContent = linea.texto ?? "";
+            } else {
+                parrafo.innerHTML = `<span class="conjunto">${html}</span>`;
+            }
         } else {
             parrafo.textContent = linea;
         }
@@ -1325,7 +1446,7 @@ function lineasDeDominio(informe) {
                 `Sin resolver: ${informe.sinResolver.join("; ")}`
             ];
         case "error":
-            return ["Dominio: error al consultar el CAS."];
+            return ["Análisis: error al consultar el CAS."];
         default:
             break;
     }

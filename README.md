@@ -2,6 +2,8 @@
 
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
+>
+> **Estado actual:** etapas 1 y 2 y sub-etapas 3.0–3.3 implementadas, con **253 pruebas en verde**. Pendiente: confirmación de 3.3 en el dispositivo y panel definitivo 3.4. Ver §13.8.
 
 ## 1. Descripción del proyecto
 
@@ -15,7 +17,7 @@ El proyecto utiliza el propio motor matemático y geométrico de GeoGebra. No pr
 
 Descartes incorpora además un **motor matemático propio** cuya misión no es calcular, sino **interpretar y estructurar** lo que escribe el usuario: sintaxis, árbol de la expresión, parámetros y restricciones de dominio. Los cálculos (dominio resuelto, límites, discontinuidades, derivadas, extremos y asíntotas) se delegan en los motores de GeoGebra, incluido su CAS. Así, lo que se analiza y lo que se dibuja procede siempre de la misma fuente.
 
-El motor matemático y la representación cubren las **etapas 1 y 2**: interpretación de las expresiones, modelo estructural y dibujo en GeoGebra con deslizadores para los parámetros. La delegación del análisis en el CAS de GeoGebra se incorporará en las etapas siguientes.
+El motor matemático y la representación cubren las **etapas 1 y 2**: interpretación de las expresiones, modelo estructural y dibujo en GeoGebra con deslizadores para los parámetros. La **etapa 3** incorpora el análisis delegado en el CAS: dominio resuelto, discontinuidades de las fronteras y asíntotas, incluido su dibujo en la vista gráfica. El panel definitivo de análisis (sub-etapa 3.4) queda pendiente.
 
 ## 2. Objetivos principales
 
@@ -102,7 +104,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Los campos de expresión y de intervalos llevan `inputmode="none"` y `readonly` en iOS e iPadOS: Safari iOS no respeta `inputmode`, así que el `readonly` es lo que garantiza que no aparezcan ni el teclado del sistema ni su barra de accesorios. En iPhone e iPad todo se escribe con la paleta, también si hay un teclado o un trackpad conectados. Fuera de iOS el campo es editable y el teclado (físico o del sistema) funciona con normalidad; un respaldo de `keydown` mantiene operativo un teclado físico en tabletas.
 - La detección del dispositivo está en `src/dispositivo.js` (apartado 4.2). No usa `(pointer: coarse)` porque describe el puntero primario y un iPad con trackpad puede declararlo fino.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
-- El panel se actualiza al mover los deslizadores: registra un listener por parámetro y, tras 250 ms sin cambios, vuelve a consultar el dominio con los valores vigentes y muestra la línea `Parámetros: a = 2; b = −1`. La función dibujada sigue siendo paramétrica: los valores no se sustituyen en el dibujo.
+- El panel se actualiza al mover los deslizadores: registra un listener por parámetro y, tras 250 ms sin cambios, vuelve a consultar el dominio y las fronteras con los valores vigentes y muestra la línea `Parámetros: a = 2; b = −1`. La función dibujada sigue siendo paramétrica: los valores no se sustituyen en el dibujo.
 - La tarjeta de la función 1 incluye una nota breve que recuerda que el análisis se calcula sobre la función 1 y que las demás solo se representan.
 - Actúa como punto de entrada de la aplicación.
 
@@ -169,7 +171,8 @@ Puente con la API oficial de GeoGebra:
 - `leyenda.js`: leyenda de la esquina superior izquierda con el nombre, la forma simbólica y el color de cada función, anclada con `Corner(1, 4)` y sin sustituir los valores de los parámetros. La separación entre entradas tiene en cuenta las filas que ocupa cada una; si el renderizador rechazara las llaves, se reintenta con la forma en línea.
 - `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial, y lectura de sus valores actuales (`getValue`, con respaldo en el XML) para el panel de análisis.
 - `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
-- `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar.
+- `asintotas.js`: dibuja las asíntotas finitas de f_1 como rectas nativas (`x = ...`, `y = ...`, `y = m·x + b`) en granate oscuro, con trazo discontinuo, capa 2, fijas y con el valor como rótulo (`setCaption` + `setLabelStyle(3)`). Antes de cada redibujado elimina las rectas anteriores. Las familias infinitas, como las verticales de `tan(x)`, no se dibujan; el panel las sigue mostrando como texto.
+- `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar. El encendido se comparte entre llamadas concurrentes, espera hasta 5 s y el panel reintenta una vez en el primer arranque si el applet aún no ha habilitado la vista CAS.
 - Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
 
 La conversión angular es necesaria porque la API no ofrece un método documentado para fijar la unidad. Si el applet está en grados, `sin(x)` se traduce como `sin(x * 180 / pi)`, que produce la misma gráfica que en radianes. Si la sonda no se puede leer, no se representa nada y se muestra un aviso, en lugar de dibujar en unidades equivocadas.
@@ -180,18 +183,23 @@ Contiene las consultas de análisis delegadas en GeoGebra:
 
 - `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo. También convierte las cotas de cada tramo (`x ≥ 0`, `x < 2`) en condiciones.
 - `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos. El CAS resuelve los parámetros con el valor vigente de cada deslizador, así que el panel puede repetir la consulta cuando cambian.
+- `fronteras.js`: límites laterales y discontinuidades en las fronteras interiores de los tramos. Decide qué preguntar al CAS (`LimitBelow`, `LimitAbove` y el valor de f_1 en la frontera) y clasifica salto, discontinuidad evitable, asíntota vertical, continua o indeterminada. No calcula nada por su cuenta.
+- `limites.js`: interpreta las respuestas del CAS para los límites (número, fracción, expresión exacta, `∞`/`-∞` o `?`) y compara resultados. Lo comparten `fronteras.js` y `asintotas.js`; no calcula.
+- `asintotas.js`: decide qué preguntar para las asíntotas de f_1. Usa `Asymptote(<expresión>)` para las verticales de las funciones normales, las exclusiones exactas del dominio para `tan(x)`, `Limit(f_1, ±∞)` para las horizontales y `Limit(f_1 / x, ±∞)`/`Limit(f_1 - m·x, ±∞)` para las oblicuas. `Simplify(f_1 - recta) = 0` evita presentar una función lineal o constante como su propia asíntota. No consulta un lado del infinito que queda fuera del dominio (`ln(x)` no consulta `-∞`) y un límite `?` en un lado del dominio significa «sin asíntota horizontal/oblicua», no un fallo. No calcula por su cuenta.
 - `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
 
 No calcula nada por su cuenta: la resolución corresponde al CAS.
 
 **presentacion/**
 
-- `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`. Solo formatea: no resuelve ni simplifica.
+- `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`; `latexDeValorCAS()` reutiliza ese formato para las familias de asíntotas. Solo formatea: no resuelve ni simplifica.
 - `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`, `sqrt(3)`, `√3`, `log(2, x)`) como un AST de presentación, para poder formatearlo. Entiende las funciones que escribe el CAS, de modo que las raíces y los logaritmos se dibujan como tales y no como un símbolo con un número al lado. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
 - `insercion.js`: inserción de texto en un campo a partir de la posición del cursor y de la selección (`insertarTexto`, `borrarAnterior`). Es JS puro con pruebas; lo usa la paleta matemática de la pantalla de configuración, que inserta símbolos y funciones en el campo de expresión activo sin quitarle el foco.
 - `parametros.js`: escribe la línea de parámetros del panel (`a = 2; b = −1`), redondeando el ruido de coma flotante. Solo formatea: no calcula ni inventa valores.
+- `fronteras.js`: escribe en el panel las discontinuidades de las fronteras (salto, evitable, asíntota vertical) y omite las continuas. Solo formatea el informe de `analisis/fronteras.js`.
+- `asintotas.js`: escribe las asíntotas verticales, horizontales y oblicuas, con los valores exactos del CAS (`π/2` en lugar de `1.57`) y el lado del infinito cuando los dos lados difieren. Exporta los rótulos (`x = 0`, `y = 4`, `y = x`) para que la recta dibujada y el panel usen exactamente el mismo texto. Las familias verticales se presentan con KaTeX (`x = kπ + π/2, k ∈ ℤ`), igual que el dominio. Solo formatea el informe de `analisis/asintotas.js`.
 
-El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función y `latexDeConjunto()` para el dominio. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto` y el texto escrito por el usuario), sin romper la representación.
+El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función, `latexDeConjunto()` para el dominio y `latexDeValorCAS()` para las familias de asíntotas verticales. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto`, los rótulos de las asíntotas y el texto escrito por el usuario), sin romper la representación.
 
 ### 4.3. Carpeta app/src/matematicas/
 
@@ -315,9 +323,9 @@ Al representar funciones, el recorrido es:
 4. Se crean los deslizadores de los parámetros.
 5. Se define una función de GeoGebra por cada modelo: `f_1(x) = ...`, `f_2(x) = ...`.
 6. GeoGebra dibuja las funciones.
-7. `app.js` pide al CAS el dominio de la función 1 (`Solve`) y lo muestra en el panel lateral de la vista gráfica, junto a la representación; un fallo del CAS deja el dominio sin datos y no afecta al dibujo.
+7. `app.js` pide al CAS el dominio de la función 1 (`Solve`), las asíntotas (`Asymptote`, `Limit` y `Simplify`) y, en las funciones a trozos, los límites laterales de cada frontera interior (`LimitBelow`/`LimitAbove`); las asíntotas finitas se dibujan como rectas granates discontinuas con su rótulo y todo se muestra en el panel lateral. Un fallo del CAS deja sin datos la parte afectada y no afecta al dibujo.
 
-El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El análisis (dominio resuelto, límites, discontinuidades...) se incorporará en la etapa siguiente, delegado en el CAS de GeoGebra.
+El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El dominio resuelto, las discontinuidades de las fronteras de los trozos y las asíntotas se delegan en el CAS de GeoGebra.
 
 ## 6. API de GeoGebra
 
@@ -402,6 +410,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | Los comandos van siempre en **inglés**, aunque la interfaz esté en español. | — |
 | `evalCommandCAS` devuelve `"?"` si la vista CAS no existe (perspectiva `"G"`). | Hay que encender la vista antes de consultar. |
 | `api.setPerspective("C")` enciende la vista CAS y su motor. El comando `SetPerspective(...)` ejecutado con `evalCommand` **no** funciona: devuelve `false` y no cambia nada. | El encendido se hace con el método de la API (`cas.js`). |
+| En el primer arranque, la vista CAS puede tardar más que el margen inicial y dos llamadas a `activarCAS` pueden competir por `setPerspective`. | El encendido se comparte con una única promesa, espera hasta 5 s y el primer análisis reintenta una vez tras 1 s; si aun así no responde, muestra «sin datos». |
 | Tras volver a `"G"`, el CAS sigue respondiendo. | Se enciende una sola vez, al cargar el applet, y luego se trabaja con la sola vista gráfica. |
 | `Solve(<condición>, x)` en el CAS devuelve un conjunto entre llaves con las condiciones separadas por comas, que representa una unión: `{x < 1, x > 1}`. | Ese conjunto es el formato de entrada del dominio resuelto. |
 | Las inecuaciones periódicas se resuelven dentro de un periodo: `Solve(cos(x) ≠ 0, x)` → `{π / 2 > x, π / 2 < x < 3π / 2, x > 3π / 2}`. | Para `tan(x)` hace falta un tratamiento aparte; el resultado no sirve tal cual como dominio. |
@@ -419,12 +428,25 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `registerObjectUpdateListener(nombre, fn)` se dispara al cambiar un deslizador (varias veces por arrastre) y se desregistra solo cuando el objeto se elimina o se limpia la construcción. | El panel registra un listener por parámetro y no acumula escuchas al reconstruir; un retardo de 250 ms evita consultar el CAS en cada paso. |
 | El CAS resuelve los parámetros con el valor vigente del deslizador: `Solve(x > a, x)` → `{x > 1}` y, tras `setValue("a", 3)`, `{x > 3}`. | No hace falta sustituir valores en JavaScript: basta repetir la consulta cuando cambia el deslizador. |
 | Una condición booleana con un deslizador también se resuelve: `a >= 0` → `true` con `a = 3` y `false` con `a = -1`. | Queda disponible para comprobar condiciones que solo dependen de un parámetro. |
+| `LimitBelow(<expresión>, x0)` y `LimitAbove(<expresión>, x0)` calculan los límites laterales de una expresión en x0; con la expresión de cada tramo no hace falta componer el `If`. | `analisis/fronteras.js` los usa en cada frontera interior. |
+| En un salto, `f_1(x0)` devuelve el valor del tramo que incluye el punto; en un hueco devuelve `?`. | La clasificación distingue salto, evitable e indeterminada sin inventar valores. |
+| Los límites infinitos llegan como `-∞` o `∞`. | Se clasifican como asíntota vertical. |
+| Los límites resuelven los parámetros con el valor vigente del deslizador: `LimitBelow(a*x, 1)` → `2` con `a = 2`. | Las fronteras se actualizan al mover los deslizadores. |
+| `Asymptote(<expresión>)` devuelve un conjunto de ecuaciones: `Asymptote(1/x)` → `{y = 0, x = 0}`; `Asymptote((x^2 + 1)/x)` → `{y = x, x = 0}`; `Asymptote(x^2)` → `{}`. | De ahí se extraen solo las verticales (`x = ...`); las horizontales y oblicuas se calculan con límites exactos. |
+| `Asymptote` considera que una recta es su propia asíntota (`Asymptote(x)` → `{y = x}`) y redondea las constantes de `atan(x)` (`y = 1.57`). Tampoco detecta las verticales de `tan(x)` (`{}`). | Se descarta la propia recta con `Simplify(f_1 - recta) = 0`; las horizontales se calculan con `Limit` y las verticales de `tan` salen de las exclusiones exactas del dominio. |
+| `Limit(f_1, ∞)` y `Limit(f_1, -∞)` devuelven valores exactos (`0`, `1 / 2 π`, `∞`, `?`). | Las horizontales no se redondean. Un `?` en un lado del dominio no se convierte en asíntota ni genera aviso; un lado fuera del dominio (`ln(x)` en `-∞`) ni se consulta. |
+| `Limit(f_1 / x, ±∞)` y `Limit(f_1 - m*x, ±∞)` permiten calcular la pendiente y la ordenada de una oblicua; `Simplify(f_1 - ((m) * x + (b)))` devuelve `0` si la función coincide con la recta. | `(x^2 + 1)/x` produce `m = 1`, `b = 0`; `x` produce `0` en la comprobación y no se anuncia como oblicua. |
+| `x = 0`, `y = 4` y `y = (m) * x + (b)` crean rectas nativas con etiqueta propia. `evalCommandGetLabels` devuelve sus nombres (`ec1`, `f`, `g`…). | El dibujo usa ecuaciones implícitas, no puntos auxiliares, y guarda los nombres para poder borrarlas al redibujar. |
+| `setColor(obj, 128, 0, 32)`, `setLineStyle(obj, 1)`, `setLineThickness(obj, 2)` y `setLayer(obj, 2)` dejan la recta granate oscuro, discontinua, fina y por encima de la cuadrícula. | Las asíntotas se distinguen de las funciones y de los ejes. |
+| `setCaption(obj, "x = 0")`, `setLabelVisible(obj, true)` y `setLabelStyle(obj, 3)` muestran el valor como rótulo; `setFixed(obj, true, false)` evita arrastrarla. | Las etiquetas `x = 0`, `y = 4`, `y = x` y `y = π/2` coinciden con el panel. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
 **Comprobado en la etapa 3 (3.0):** el CAS se enciende con el método `api.setPerspective("C")` y sigue respondiendo al volver a `"G"`; `evalCommandCAS` devuelve `"?"` mientras la vista CAS no exista; `Solve(condición, x)` devuelve un conjunto entre llaves (`{x < 1, x > 1}`); las inecuaciones periódicas se resuelven dentro de un periodo; `Domain()` no existe. El puente está en `app/src/geogebra/cas.js`.
 
 **Comprobado con deslizadores:** `getValue("a")` devuelve el valor del deslizador (`getValueString` incluye el nombre); `registerObjectUpdateListener("a", fn)` se dispara al cambiarlo y se desregistra al limpiar la construcción; el CAS resuelve los parámetros con su valor vigente (`Solve(x > a, x)` → `{x > 1}` y `{x > 3}` tras mover `a`; `a >= 0` → `true`/`false`). El panel usa estas comprobaciones para actualizar la línea de parámetros y el dominio.
+
+**Comprobado en 3.3:** `Asymptote(1/x)` → `{y = 0, x = 0}`; `Asymptote((x^2 + 1)/x)` → `{y = x, x = 0}`; `Asymptote(atan(x))` → `{y = 1.57, y = -1.57}` (redondeado, por eso no se usa para horizontales); `Asymptote(x^2)` → `{}`; `Asymptote(tan(x))` → `{}`; `Limit(atan(x), ∞)` → `1 / 2 π`; `Limit((x^2 + 1)/x, ∞)` → `∞`; `Limit((x^2 + 1)/x / x, ∞)` → `1`; `Limit((x^2 + 1)/x - x, ∞)` → `0`; `Simplify(x - x)` → `0`. Para el dibujo, `x = 0`, `y = 4` y `y = (m) * x + (b)` crean rectas; `setLineStyle(obj, 1)` produce el trazo discontinuo (XML `type="15"`), `setCaption` + `setLabelStyle(3)` el rótulo, y `setColor(128, 0, 32)` el granate oscuro. El análisis está en `app/src/analisis/asintotas.js`, la presentación en `app/src/presentacion/asintotas.js` y el dibujo en `app/src/geogebra/asintotas.js`.
 
 ## 7. Reconstrucción de escenas
 
@@ -570,7 +592,7 @@ Esta sección es el punto de partida para quien aborde la etapa 3. Resume qué e
 ### 13.1. Punto de partida
 
 - Etapas 1 y 2 terminadas y verificadas en GeoGebra Classic Web: análisis sintáctico, AST, parámetros, restricciones estructurales, modelo de funciones normales y a trozos, representación con deslizadores, leyendas LaTeX y marcadores de extremos.
-- `npm test` en verde (128 pruebas al cerrar la etapa 2). Conviene ejecutarlo antes de empezar para confirmar el estado de partida.
+- `npm test` en verde (128 pruebas al cerrar la etapa 2; 253 al cerrar la sub-etapa 3.3). Conviene ejecutarlo antes de empezar para confirmar el estado de partida.
 - El applet usa la perspectiva `G` (solo vista gráfica) y los diálogos de error están desactivados.
 - El panel «Análisis» de la interfaz todavía muestra el texto «El análisis matemático se incorporará en la siguiente etapa» (`app/app.js`).
 - Los comportamientos del applet ya comprobados están en el apartado 6.3.
@@ -593,12 +615,12 @@ Derivadas, monotonía y extremos quedan **fuera** de esta etapa salvo que se acu
 | 3.0 | Estudio de la API del CAS, sin código de producción: `evalCommandCAS`, cómo se recupera el resultado, si exige la vista CAS visible y cómo se limpia la celda. | Consola del navegador y documentación oficial. |
 | 3.1 | Dominio resuelto a partir de las restricciones. | `1/(x - 1)`, `sqrt(x)`, `ln(x)`. |
 | 3.2 | Límites laterales y discontinuidades en las fronteras de los trozos. | Un salto, una discontinuidad evitable y una asíntota vertical. |
-| 3.3 | Asíntotas. | `1/x`, `(x^2 + 1)/x`, `atan(x)`. |
+| 3.3 | Asíntotas y su dibujo granate discontinuo con rótulo. | `1/x`, `(x^2 + 1)/x`, `atan(x)`, `ln(x)`. |
 | 3.4 | Panel de análisis y pruebas con la API falsa. | Interfaz y `npm test`. |
 
 No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 
-**Estado:** 3.0 (estudio del CAS) y 3.1 (dominio resuelto, incluidas las funciones a trozos) implementadas, con `npm test` en verde. La confirmación en el navegador corresponde al usuario. 3.2 (fronteras y límites laterales), 3.3 (asíntotas) y 3.4 (panel definitivo) están pendientes.
+**Estado:** 3.0 (estudio del CAS), 3.1 (dominio resuelto, incluidas las funciones a trozos), 3.2 (límites laterales y discontinuidades en las fronteras de los trozos) y 3.3 (asíntotas, incluido su dibujo granate discontinuo con rótulo) implementadas, con `npm test` en verde (253 pruebas). La confirmación en el navegador corresponde al usuario. 3.4 (panel definitivo) está pendiente.
 
 ### 13.4. Reglas específicas de la etapa
 
@@ -625,10 +647,61 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 3. Comprobación de que la reconstrucción sigue siendo reproducible y de que no quedan objetos ni resultados auxiliares del CAS.
 4. Confirmación del usuario antes de continuar.
 
-### 13.7. Preguntas abiertas
+### 13.7. Preguntas abiertas y decisiones
 
-- ¿`evalCommandCAS` necesita la vista CAS visible o funciona con la perspectiva `G`?
-- ¿Cómo se limpia una celda del CAS para que no se acumulen resultados entre reconstrucciones?
-- ¿La salida del CAS usa la misma sintaxis que la entrada o hay que traducirla para mostrarla?
-- ¿Qué devuelve exactamente en un límite indeterminado: `?`, `undefined` u otra marca?
+**Resueltas**
+
+- `evalCommandCAS` necesita la vista CAS: se enciende con `api.setPerspective("C")`, se prueba con `1 + 1` y se vuelve a `"G"`. No se usan celdas del CAS, así que no hay resultados acumulados entre reconstrucciones.
+- La salida del CAS no siempre coincide con la sintaxis de entrada; `presentacion/casTexto.js` la interpreta para el panel y `geogebra/textoGeoGebra.js` la traduce para el dibujo.
+- Un límite indeterminado llega como `?`. En las asíntotas se interpreta como «sin asíntota horizontal/oblicua» y no genera aviso; los errores reales del CAS sí se registran.
+- Se decidió no dibujar familias infinitas de verticales (`tan(x)`): se muestran solo en el panel, con `x = kπ + π/2, k ∈ ℤ` en KaTeX.
+
+**Abiertas**
+
 - Las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`) se anotan y el CAS ya sabe resolver `a ≥ 0` como `true`/`false`; falta incorporar esa comprobación al dominio para que un parámetro negativo lo vacíe.
+- Falta confirmar en el dispositivo y en un `.ggb` exportado que las rectas de las asíntotas, sus rótulos y sus estilos se conservan al abrir el archivo.
+
+### 13.8. Estado actual y cómo retomar
+
+**Implementado y probado automáticamente**
+
+- Etapas 1 y 2: análisis de expresiones, modelo de funciones, deslizadores, representación, leyendas y marcadores de extremos.
+- 3.1: dominio resuelto con `Solve`, incluidas funciones a trozos y exclusiones de `tan(x)`.
+- 3.2: límites laterales y discontinuidades en las fronteras interiores.
+- 3.3: asíntotas verticales, horizontales y oblicuas:
+  - análisis delegado en `Asymptote` y `Limit`, con `Simplify` para no declarar una recta como su propia asíntota;
+  - panel con valores exactos y familias como `x = kπ + π/2, k ∈ ℤ` en KaTeX;
+  - dibujo de las asíntotas finitas como rectas granate oscuro (`RGB 128, 0, 32`), discontinuas, con grosor 2, capa 2, fijas y con rótulo;
+  - actualización al mover deslizadores y borrado de las rectas anteriores al cambiar de función;
+  - `ln(x)` no consulta `-∞` ni muestra el aviso de límites que no aplican.
+- El encendido del CAS se comparte entre llamadas, espera hasta 5 s y el primer análisis reintenta una vez.
+
+**Estado de pruebas:** `npm test` en verde con **253 pruebas**. Caché de la aplicación: `?v=20260412r`.
+
+**Pendiente de confirmación del usuario**
+
+- Probar 3.3 en el dispositivo real con `ln(x)`, `1/x`, `(x^2 + 1)/x`, `atan(x)`, `1/(x - 1) + 2` y `tan(x)`.
+- Exportar un `.ggb` y comprobar que conserva las rectas de las asíntotas, sus rótulos y sus estilos.
+- Confirmar 3.3 antes de empezar 3.4.
+
+**Siguiente paso**
+
+- **3.4: panel definitivo.** Revisar textos y estados del panel, comportamiento móvil, pruebas de presentación con la API falsa y ausencia de regresiones.
+
+**Limitaciones conocidas**
+
+- Las familias infinitas de `tan(x)` no se dibujan; solo se muestran en el panel.
+- El análisis es siempre de `f_1`; las demás funciones solo se representan.
+- Las asíntotas `x = 0` e `y = 0` coinciden con los ejes y pueden quedar visualmente superpuestas.
+- `Asymptote` puede redondear alguna vertical irracional; las horizontales se calculan con `Limit` exacto y las verticales de `tan` salen de las exclusiones exactas del dominio.
+- Las condiciones de dominio que solo dependen de un parámetro (`sqrt(a)`) siguen pendientes (apartado 13.7).
+- La primera puesta en marcha del CAS puede tardar varios segundos.
+
+**Para retomar en un chat nuevo**
+
+1. Leer los apartados 13.3, 13.7 y 13.8.
+2. Ejecutar `npm test`.
+3. Abrir la aplicación con Live Server, comprobar 3.3 y confirmar el `.ggb`.
+4. Si 3.3 está confirmada, empezar 3.4 sin reabrir funcionalidades ya verificadas.
+
+**Archivos clave de 3.3:** `app/src/analisis/asintotas.js`, `app/src/geogebra/asintotas.js`, `app/src/presentacion/asintotas.js`, `app/src/presentacion/latexConjunto.js`, `app/src/geogebra/cas.js`, `app/app.js`, `pruebas/asintotas.test.js` y `pruebas/asintotasDibujo.test.js`.

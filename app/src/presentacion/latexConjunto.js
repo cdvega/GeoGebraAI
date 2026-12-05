@@ -95,6 +95,24 @@ function intervaloLatex(intervalo) {
 }
 
 /**
+ * Valor del CAS en LaTeX.
+ *
+ * Con `conParametros: true` añade la condición de los parámetros enteros
+ * internos (`k_{1} π + 1 / 2 π` → `k \pi + \frac{1}{2}\pi, k \in \mathbb{Z}`),
+ * igual que hace el dominio. Los parámetros de la función (`a`, `b`…) no se
+ * consideran enteros y no reciben esa condición.
+ */
+export function latexDeValorCAS(texto, { conParametros = false } = {}) {
+    const { valores, condicion } = renderizarExclusiones([texto]);
+
+    if (!conParametros || condicion === null) {
+        return valores[0];
+    }
+
+    return `${valores[0]}, ${condicion} \\in \\mathbb{Z}`;
+}
+
+/**
  * Escribe la estructura de un conjunto en LaTeX.
  *
  *   { tipo: "recta" }                           → ℝ
