@@ -103,7 +103,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - La detección del dispositivo está en `src/dispositivo.js` (apartado 4.2). No usa `(pointer: coarse)` porque describe el puntero primario y un iPad con trackpad puede declararlo fino.
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - El panel se actualiza al mover los deslizadores: registra un listener por parámetro y, tras 250 ms sin cambios, vuelve a consultar el dominio con los valores vigentes y muestra la línea `Parámetros: a = 2; b = −1`. La función dibujada sigue siendo paramétrica: los valores no se sustituyen en el dibujo.
-- La tarjeta de la función 1 incluye una nota breve que recuerda que el análisis se calcula sobre la primera función con expresión y que las demás solo se representan.
+- La tarjeta de la función 1 incluye una nota breve que recuerda que el análisis se calcula sobre la función 1 y que las demás solo se representan.
 - Actúa como punto de entrada de la aplicación.
 
 **style.css**
@@ -315,7 +315,7 @@ Al representar funciones, el recorrido es:
 4. Se crean los deslizadores de los parámetros.
 5. Se define una función de GeoGebra por cada modelo: `f_1(x) = ...`, `f_2(x) = ...`.
 6. GeoGebra dibuja las funciones.
-7. `app.js` pide al CAS el dominio de la primera función (`Solve`) y lo muestra en el panel lateral de la vista gráfica, junto a la representación; un fallo del CAS deja el dominio sin datos y no afecta al dibujo.
+7. `app.js` pide al CAS el dominio de la función 1 (`Solve`) y lo muestra en el panel lateral de la vista gráfica, junto a la representación; un fallo del CAS deja el dominio sin datos y no afecta al dibujo.
 
 El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El análisis (dominio resuelto, límites, discontinuidades...) se incorporará en la etapa siguiente, delegado en el CAS de GeoGebra.
 
@@ -615,7 +615,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - `app/src/geogebra/cas.js`: sabe **cómo** preguntar al CAS y cómo leer su respuesta; no decide qué preguntar.
 - `app/src/matematicas/`: no cambia de papel; sigue interpretando y estructurando, no calcula.
 - El panel de `app/app.js` se limita a presentar el informe que devuelve la capa de análisis.
-- El análisis se calcula siempre sobre la primera función con expresión; no hay opciones que marcar. La cabecera del panel indica qué función se analiza («Análisis de la función 1»).
+- El análisis se calcula siempre sobre la función 1; no hay opciones que marcar. La cabecera del panel indica «Análisis de la función 1».
 - Cada módulo nuevo recibe `api` como parámetro y devuelve un informe con resultados y advertencias, como `escenaFunciones.js`.
 
 ### 13.6. Verificación exigida en cada sub-etapa

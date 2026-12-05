@@ -174,8 +174,8 @@ function renderFunctions() {
 
                 ${func.id === 1 ? `
                     <p class="function-note">
-                        El análisis matemático se calcula sobre la primera
-                        función con expresión. Las demás solo se representan.
+                        El análisis matemático se calcula sobre la función 1.
+                        Las demás solo se representan.
                     </p>
                 ` : ""}
 
@@ -878,7 +878,6 @@ function showConfiguration() {
     temporizadorParametros = null;
     nombresParametrosPanel = [];
     ultimosValoresPanel = new Map();
-    actualizarCabeceraAnalisis(null);
 
     graphView.classList.add("hidden");
     configView.classList.remove("hidden");
@@ -944,12 +943,15 @@ function construirEscenaActual() {
 
         prepararAnalisisParametros(apiGeoGebra, informe.unidadAngular);
 
-        analizarDominioActual(
-            apiGeoGebra,
-            modelosActuales[0].modelo,
-            informe.unidadAngular,
-            modelosActuales[0].id
-        );
+        const analizada = funcionUno();
+
+        if (analizada) {
+            analizarDominioActual(
+                apiGeoGebra,
+                analizada.modelo,
+                informe.unidadAngular
+            );
+        }
 
         if (informe.advertencias.length > 0) {
             console.warn(
@@ -1001,17 +1003,11 @@ function alternarPanelAnalisis(abrir) {
 // --------------------------------------------------
 
 /**
- * La cabecera del panel indica qué función se analiza. Se usa el id real de la
- * primera función con expresión, que es la única que se estudia.
+ * La función analizada es siempre f_1. Toda función solicitada tiene
+ * expresión, así que f_1 existe si la representación ha llegado hasta aquí.
  */
-function actualizarCabeceraAnalisis(id) {
-    const encabezado = document.querySelector("[data-analysis-heading]");
-
-    if (!encabezado) return;
-
-    encabezado.textContent = id === null || id === undefined
-        ? "Análisis matemático"
-        : `Análisis de la función ${id}`;
+function funcionUno() {
+    return modelosActuales.find(({ id }) => id === 1) ?? null;
 }
 
 /**
@@ -1022,14 +1018,11 @@ function actualizarCabeceraAnalisis(id) {
  * que una reconstrucción no acumula escuchas.
  */
 function prepararAnalisisParametros(api, unidadAngular) {
-    const modelo = modelosActuales[0]?.modelo;
-    const id = modelosActuales[0]?.id;
+    const modelo = funcionUno()?.modelo;
 
     generacionAnalisis += 1;
     clearTimeout(temporizadorParametros);
     temporizadorParametros = null;
-
-    actualizarCabeceraAnalisis(id);
 
     unidadAngularPanel = unidadAngular ?? null;
     nombresParametrosPanel = modelo
@@ -1113,9 +1106,7 @@ function lineasDeParametros(valores, faltantes) {
  */
 function refrescarAnalisis() {
     const api = apiGeoGebra;
-    const modelo = modelosActuales[0]?.modelo;
-
-    const id = modelosActuales[0]?.id;
+    const modelo = funcionUno()?.modelo;
 
     if (!api || !modelo) return;
 
@@ -1134,7 +1125,7 @@ function refrescarAnalisis() {
 
         mostrarAnalisis(
             [...lineasDeParametros(valores, faltantes), ...lineasDeDominio(informe)],
-            tituloDeFuncion(modelo, id)
+            tituloDeFuncion(modelo)
         );
     } catch (error) {
         console.error("No se pudo actualizar el análisis del dominio:", error);
@@ -1144,7 +1135,7 @@ function refrescarAnalisis() {
                 ...lineasDeParametros(valores, faltantes),
                 "Dominio: error al consultar el CAS."
             ],
-            tituloDeFuncion(modelo, id)
+            tituloDeFuncion(modelo)
         );
     }
 }
@@ -1159,8 +1150,8 @@ function refrescarAnalisis() {
  * Un fallo del CAS no interrumpe la representación: solo deja el dominio sin
  * datos, como exige el protocolo de la etapa 3.
  */
-async function analizarDominioActual(api, modelo, unidadAngular, id) {
-    const titulo = tituloDeFuncion(modelo, id);
+async function analizarDominioActual(api, modelo, unidadAngular) {
+    const titulo = tituloDeFuncion(modelo);
     const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
     const lineasParametros = lineasDeParametros(valores, faltantes);
 
@@ -1234,27 +1225,27 @@ function latexAHtml(latex) {
  * Título del panel: el mismo LaTeX que la leyenda de GeoGebra, con un texto
  * plano de reserva por si KaTeX no está disponible.
  */
-function tituloDeFuncion(modelo, id = 1) {
+function tituloDeFuncion(modelo) {
     if (!modelo) {
         return { latex: "", texto: "" };
     }
 
     return {
-        latex: textoLeyenda(modelo, id),
-        texto: textoPlanoDeFuncion(modelo, id)
+        latex: textoLeyenda(modelo, 1),
+        texto: textoPlanoDeFuncion(modelo)
     };
 }
 
-function textoPlanoDeFuncion(modelo, id = 1) {
+function textoPlanoDeFuncion(modelo) {
     if (modelo.tipo === "normal") {
-        return `f_${id}(x) = ${modelo.expresion.textoOriginal}`;
+        return `f_1(x) = ${modelo.expresion.textoOriginal}`;
     }
 
     const tramos = modelo.tramos
         .map(tramo => tramo.expresion.textoOriginal)
         .join("; ");
 
-    return `f_${id}(x) = {${tramos}}`;
+    return `f_1(x) = {${tramos}}`;
 }
 
 /**

@@ -62,7 +62,7 @@ test("convierte una función a trozos con las claves de la interfaz", () => {
     assert.equal(segundo.intervalo.superior.incluido, false);
 });
 
-test("omite las funciones sin expresión", () => {
+test("exige expresión en todas las funciones", () => {
     const { modelos, errores } = crearModelos([
         { id: 1, type: "normal", expression: "   " },
         { id: 2, type: "normal", expression: "x^2" },
@@ -73,8 +73,9 @@ test("omite las funciones sin expresión", () => {
         }
     ]);
 
-    assert.deepEqual(errores, []);
     assert.deepEqual(modelos.map(({ id }) => id), [2]);
+    assert.deepEqual(errores.map(({ id }) => id), [1, 3]);
+    errores.forEach(({ error }) => assert.match(error.message, /expresión/i));
 });
 
 test("devuelve errores asociados al número de función", () => {

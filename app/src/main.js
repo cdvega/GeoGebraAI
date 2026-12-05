@@ -79,8 +79,9 @@ function crearModelo(configuracion) {
 /**
  * Convierte la configuración de la interfaz en modelos del motor matemático.
  *
- * Las funciones sin ninguna expresión se omiten. Los errores se devuelven
- * asociados al número de función para poder mostrarlos junto a ella.
+ * Toda función solicitada debe llevar expresión: las que estén vacías se
+ * devuelven como error, asociado a su número, para que la representación no
+ * continúe con una escena incompleta.
  */
 export function crearModelos(configuracionFunciones) {
     const lista = Array.isArray(configuracionFunciones)
@@ -96,6 +97,10 @@ export function crearModelos(configuracionFunciones) {
             : indice + 1;
 
         if (esConfiguracionVacia(configuracion)) {
+            errores.push({
+                id,
+                error: new Error("Escribe una expresión.")
+            });
             return;
         }
 
