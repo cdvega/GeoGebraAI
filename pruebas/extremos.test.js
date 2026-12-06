@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { crearFuncionNormal } from "../app/src/matematicas/index.js";
+import { analizarExtremos } from "../app/src/analisis/extremos.js";
+import { lineasDeExtremos } from "../app/src/presentacion/extremos.js";
+import { interpretarPunto, normalizarPuntos } from "../app/src/analisis/puntos.js";
+
+/** API falsa: responde a las consultas indicadas y anota las que recibe. */
+function apiQueResponde(respuestas) {
+    const consultas = [];
+
+    return {
+        consultas,
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+
+            return Object.hasOwn(respuestas, entrada)
+                ? respuestas[entrada]
+                : "?";
+        }
+    };
+}
+
+test("interpreta un punto y respeta los paréntesis anidados", () => {
+    assert.deepEqual(interpretarPunto("(1, 2)"), { x: "1", y: "2" });
+    assert.deepEqual(
+        interpretarPunto("((1), (2))"),
+        { x: "(1)", y: "(2)" }
+    );
+    assert.equal(interpretarPunto("1, 2"), null);
+    assert.equal(interpretarPunto("(1, 2, 3)"), null);
+});
+
+test("normaliza una lista de puntos y conserva los elementos crudos", () => {
+    assert.deepEqual(
+        normalizarPuntos("{(-1, 2), (1, -2)}"),
+        [{ x: "-1", y: "2" }, { x: "1", y: "-2" }]
+    );
+    assert.deepEqual(normalizarPuntos("{}"), []);
+    assert.equal(normalizarPuntos("?"), null);
+    assert.deepEqual(normalizarPuntos("{foo}"), [{ crudo: "foo" }]);
+});
+
+test("un máximo y un mínimo se clasifican por el signo de f''", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{(-1, 2 / 3), (1, -2 / 3)}",
+        "f_1''(-1) > 0": "false",
+        "f_1''(-1) < 0": "true",
+        "f_1''(1) > 0": "true"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^3/3 - x"));
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.extremos, [
+        { x: "-1", y: "2 / 3", tipo: "maximo" },
+        { x: "1", y: "-2 / 3", tipo: "minimo" }
+    ]);
+    assert.deepEqual(informe.advertencias, []);
+    assert.equal(api.consultas[0], "Extremum(f_1)");
+});
+
+test("sin extremos: conjunto vacío", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{}"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^2 + 1"));
+
+    assert.equal(informe.estado, "sin-extremos");
+    assert.deepEqual(lineasDeExtremos(informe), ["Sin extremos."]);
+});
+
+test("si no se puede clasificar, el extremo se muestra sin tipo", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{(2, 4)}"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^2 - 4x + 8"));
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.extremos, [{ x: "2", y: "4", tipo: null }]);
+    assert.deepEqual(lineasDeExtremos(informe), ["Extremo en (2, 4)."]);
+});
+
+test("presenta máximo y mínimo con coordenadas exactas", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{(-1, 2 / 3), (1, -2 / 3)}",
+        "f_1''(-1) > 0": "false",
+        "f_1''(-1) < 0": "true",
+        "f_1''(1) > 0": "true"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^3/3 - x"));
+
+    assert.deepEqual(lineasDeExtremos(informe), [
+        "Máximo en (−1, 2 / 3).",
+        "Mínimo en (1, −2 / 3)."
+    ]);
+});
+
+test("un CAS mudo deja los extremos sin datos", () => {
+    const api = apiQueResponde({});
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^3/3 - x"));
+
+    assert.equal(informe.estado, "parcial");
+    assert.deepEqual(informe.extremos, []);
+    assert.ok(informe.advertencias.length > 0);
+    assert.deepEqual(lineasDeExtremos(informe), ["Extremos: sin datos."]);
+});
+
+test("sin CAS disponible no se consulta nada", () => {
+    const informe = analizarExtremos({}, crearFuncionNormal("x^2"));
+
+    assert.equal(informe.estado, "no-disponible");
+    assert.deepEqual(lineasDeExtremos(informe), [
+        "Extremos: sin datos (el CAS no está disponible)."
+    ]);
+});

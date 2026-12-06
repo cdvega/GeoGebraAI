@@ -1,0 +1,123 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { crearFuncionNormal } from "../app/src/matematicas/index.js";
+import { analizarCurvatura } from "../app/src/analisis/curvatura.js";
+import { lineasDeCurvatura } from "../app/src/presentacion/curvatura.js";
+
+/** API falsa: responde a las consultas indicadas y anota las que recibe. */
+function apiQueResponde(respuestas) {
+    const consultas = [];
+
+    return {
+        consultas,
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+
+            return Object.hasOwn(respuestas, entrada)
+                ? respuestas[entrada]
+                : "?";
+        }
+    };
+}
+
+test("x^3/3 - x: concavidad en dos tramos e inflexión en (0, 0)", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x > 0}",
+        "Solve(f_1''(x) < 0, x)": "{x < 0}",
+        "InflectionPoint(f_1)": "{(0, 0)}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^3/3 - x"));
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.arriba.condiciones, ["x > 0"]);
+    assert.deepEqual(informe.abajo.condiciones, ["x < 0"]);
+    assert.deepEqual(informe.inflexion.puntos, [{ x: "0", y: "0" }]);
+    assert.deepEqual(api.consultas, [
+        "Solve(f_1''(x) > 0, x)",
+        "Solve(f_1''(x) < 0, x)",
+        "InflectionPoint(f_1)"
+    ]);
+
+    const [arriba, abajo, inflexion] = lineasDeCurvatura(informe);
+
+    assert.equal(typeof arriba, "object");
+    assert.match(arriba.latex, /\\text\{Cóncava hacia arriba en \}/);
+    assert.equal(arriba.texto, "Cóncava hacia arriba en (0, +∞).");
+
+    assert.equal(typeof abajo, "object");
+    assert.equal(abajo.texto, "Cóncava hacia abajo en (-∞, 0).");
+
+    assert.equal(inflexion, "Punto de inflexión en (0, 0).");
+});
+
+test("una recta no tiene concavidad ni puntos de inflexión", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{}",
+        "Solve(f_1''(x) < 0, x)": "{}",
+        "InflectionPoint(f_1)": "{}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("2x + 1"));
+
+    assert.equal(informe.estado, "sin-curvatura");
+    assert.deepEqual(lineasDeCurvatura(informe), [
+        "Sin intervalos de concavidad ni puntos de inflexión."
+    ]);
+});
+
+test("un lado indeterminado no vacía el resto", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x > 0}",
+        "InflectionPoint(f_1)": "{}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^2"));
+
+    assert.equal(informe.estado, "parcial");
+    assert.deepEqual(lineasDeCurvatura(informe), [
+        {
+            latex: "\\text{Cóncava hacia arriba en } \\left(0, \\infty\\right)",
+            texto: "Cóncava hacia arriba en (0, +∞)."
+        },
+        "Concavidad hacia abajo: sin datos.",
+        "Sin puntos de inflexión."
+    ]);
+});
+
+test("un punto de inflexión no interpretable se muestra como texto", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x > 0}",
+        "Solve(f_1''(x) < 0, x)": "{x < 0}",
+        "InflectionPoint(f_1)": "{foo}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^3"));
+
+    assert.deepEqual(informe.inflexion.puntos, [{ crudo: "foo" }]);
+    assert.equal(lineasDeCurvatura(informe)[2], "Punto de inflexión en foo.");
+});
+
+test("un CAS mudo deja toda la curvatura sin datos", () => {
+    const api = apiQueResponde({});
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^3"));
+
+    assert.equal(informe.estado, "parcial");
+    assert.deepEqual(lineasDeCurvatura(informe), [
+        "Concavidad hacia arriba: sin datos.",
+        "Concavidad hacia abajo: sin datos.",
+        "Puntos de inflexión: sin datos."
+    ]);
+});
+
+test("sin CAS disponible no se consulta nada", () => {
+    const informe = analizarCurvatura({}, crearFuncionNormal("x^3"));
+
+    assert.equal(informe.estado, "no-disponible");
+    assert.deepEqual(lineasDeCurvatura(informe), [
+        "Curvatura: sin datos (el CAS no está disponible)."
+    ]);
+});

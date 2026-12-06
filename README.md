@@ -3,7 +3,7 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2 y sub-etapas 3.0–3.3 implementadas, con **253 pruebas en verde**. Pendiente: confirmación de 3.3 en el dispositivo y panel definitivo 3.4. Ver §13.8.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS) y sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura) implementadas, con **286 pruebas en verde**. Pendiente: confirmación en el dispositivo de 3.3, 3.4 y 4.1–4.4, el dibujo de puntos 4.5 (opcional) y la condición de dominio con parámetros (13.7). Ver §13.8 y §14.
 
 ## 1. Descripción del proyecto
 
@@ -187,17 +187,27 @@ Contiene las consultas de análisis delegadas en GeoGebra:
 - `limites.js`: interpreta las respuestas del CAS para los límites (número, fracción, expresión exacta, `∞`/`-∞` o `?`) y compara resultados. Lo comparten `fronteras.js` y `asintotas.js`; no calcula.
 - `asintotas.js`: decide qué preguntar para las asíntotas de f_1. Usa `Asymptote(<expresión>)` para las verticales de las funciones normales, las exclusiones exactas del dominio para `tan(x)`, `Limit(f_1, ±∞)` para las horizontales y `Limit(f_1 / x, ±∞)`/`Limit(f_1 - m·x, ±∞)` para las oblicuas. `Simplify(f_1 - recta) = 0` evita presentar una función lineal o constante como su propia asíntota. No consulta un lado del infinito que queda fuera del dominio (`ln(x)` no consulta `-∞`) y un límite `?` en un lado del dominio significa «sin asíntota horizontal/oblicua», no un fallo. No calcula por su cuenta.
 - `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
+- `cortes.js`: decide qué preguntar para los cortes con los ejes: `Solve(f_1(x) = 0, x)` para las raíces reales y `f_1(0)` para el corte con el eje y. Clasifica la respuesta por partes (`ok`, `indeterminado`, `no-disponible`, `error`) y la resume en `ok`, `parcial`, `sin-cortes`, `no-disponible` o `error`. No resuelve nada.
+- `puntos.js`: interpreta las listas de puntos que devuelve el CAS (`{(-1, 2), (1, -2)}`) sin calcular nada; conserva como texto crudo lo que no tenga forma de punto. Lo comparten el análisis de extremos y el de puntos de inflexión.
+- `extremos.js`: decide qué preguntar para los extremos (`Extremum(f_1)`) y los clasifica como máximo o mínimo por el signo de la segunda derivada (`f_1''(x0) > 0` / `< 0`); si el CAS no lo decide, el extremo queda sin clasificar. No calcula derivadas por su cuenta.
+- `monotonia.js`: decide qué preguntar para la monotonía (`Solve(f_1'(x) > 0, x)` y `< 0`) y normaliza la respuesta con el mismo formato que el dominio. Un fallo en un lado no vacía el otro. No calcula derivadas por su cuenta.
+- `curvatura.js`: decide qué preguntar para la curvatura (`Solve(f_1''(x) > 0, x)` y `< 0` para la concavidad, e `InflectionPoint(f_1)` para los puntos de inflexión, reutilizando el parser de puntos). Un fallo en una parte no vacía las demás. No calcula derivadas por su cuenta.
 
 No calcula nada por su cuenta: la resolución corresponde al CAS.
 
 **presentacion/**
 
 - `latexConjunto.js`: escribe en LaTeX la estructura de un conjunto (`ℝ ∖ {1}`, `[0, 1) ∪ (1, +∞)`, `k ∈ ℤ`), interpretando los valores del CAS con `casTexto.js`; `latexDeValorCAS()` reutiliza ese formato para las familias de asíntotas. Solo formatea: no resuelve ni simplifica.
+- `dominio.js`: escribe el dominio resuelto en el panel según su estado (ℝ, ∅, conjunto en intervalos con KaTeX, «indeterminado» con lo que no se pudo resolver, o aviso de CAS no disponible/error). Devuelve líneas de texto o `{ latex, texto }`; el renderizador de KaTeX vive en `app/app.js`. Solo formatea el informe de `analisis/dominio.js`.
 - `casTexto.js`: interpreta el **texto** que devuelve el CAS (`k_{1} π + 1 / 2 π`, `sqrt(3)`, `√3`, `log(2, x)`) como un AST de presentación, para poder formatearlo. Entiende las funciones que escribe el CAS, de modo que las raíces y los logaritmos se dibujan como tales y no como un símbolo con un número al lado. Detecta los parámetros enteros internos (`k_{1}`, `k_{2}`…) para escribir `k ∈ ℤ` en lugar del subíndice interno. No evalúa ni simplifica: si no entiende el texto, devuelve `null` y se muestra tal cual.
 - `insercion.js`: inserción de texto en un campo a partir de la posición del cursor y de la selección (`insertarTexto`, `borrarAnterior`). Es JS puro con pruebas; lo usa la paleta matemática de la pantalla de configuración, que inserta símbolos y funciones en el campo de expresión activo sin quitarle el foco.
 - `parametros.js`: escribe la línea de parámetros del panel (`a = 2; b = −1`), redondeando el ruido de coma flotante. Solo formatea: no calcula ni inventa valores.
 - `fronteras.js`: escribe en el panel las discontinuidades de las fronteras (salto, evitable, asíntota vertical) y omite las continuas. Solo formatea el informe de `analisis/fronteras.js`.
 - `asintotas.js`: escribe las asíntotas verticales, horizontales y oblicuas, con los valores exactos del CAS (`π/2` en lugar de `1.57`) y el lado del infinito cuando los dos lados difieren. Exporta los rótulos (`x = 0`, `y = 4`, `y = x`) para que la recta dibujada y el panel usen exactamente el mismo texto. Las familias verticales se presentan con KaTeX (`x = kπ + π/2, k ∈ ℤ`), igual que el dominio. Solo formatea el informe de `analisis/asintotas.js`.
+- `cortes.js`: escribe los cortes con los ejes (`Corte con el eje x: x = −1; x = 1`, `Corte con el eje y: (0, 1)`), con los valores exactos del CAS y las familias con `k` en KaTeX. Distingue «sin cortes», «no definida en x = 0» y «sin datos». Solo formatea el informe de `analisis/cortes.js`.
+- `extremos.js`: escribe cada extremo en su propia línea (`Máximo en (−1, 2/3).`, `Mínimo en (1, −2/3).`, `Extremo en (…).` cuando no se pudo clasificar), con las coordenadas exactas del CAS. Solo formatea el informe de `analisis/extremos.js`.
+- `monotonia.js`: escribe los intervalos de crecimiento y decrecimiento con la misma maquinaria que el dominio (`estructurarConjunto` + `latexDeConjunto` para KaTeX), con el texto de reserva de `formatearConjunto`. Solo formatea el informe de `analisis/monotonia.js`.
+- `curvatura.js`: escribe las concavidades hacia arriba y hacia abajo (con la misma maquinaria que la monotonía) y una línea por punto de inflexión (`Punto de inflexión en (0, 0).`). Solo formatea el informe de `analisis/curvatura.js`.
 
 El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función, `latexDeConjunto()` para el dominio y `latexDeValorCAS()` para las familias de asíntotas verticales. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto`, los rótulos de las asíntotas y el texto escrito por el usuario), sin romper la representación.
 
@@ -675,18 +685,20 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
   - actualización al mover deslizadores y borrado de las rectas anteriores al cambiar de función;
   - `ln(x)` no consulta `-∞` ni muestra el aviso de límites que no aplican.
 - El encendido del CAS se comparte entre llamadas, espera hasta 5 s y el primer análisis reintenta una vez.
+- 3.4: panel definitivo. La presentación del dominio se ha extraído a `app/src/presentacion/dominio.js` (función pura, probada con API falsa), con los textos y estados unificados (incluido el estado `parcial` y el mensaje de error «Dominio: error al consultar el CAS.»). El renderizado de KaTeX sigue en `app.js`, que sólo pinta los informes.
 
-**Estado de pruebas:** `npm test` en verde con **253 pruebas**. Caché de la aplicación: `?v=20260412r`.
+**Estado de pruebas:** `npm test` en verde con **286 pruebas**. Caché de la aplicación: `?v=20260612e`.
 
 **Pendiente de confirmación del usuario**
 
-- Probar 3.3 en el dispositivo real con `ln(x)`, `1/x`, `(x^2 + 1)/x`, `atan(x)`, `1/(x - 1) + 2` y `tan(x)`.
-- Exportar un `.ggb` y comprobar que conserva las rectas de las asíntotas, sus rótulos y sus estilos.
-- Confirmar 3.3 antes de empezar 3.4.
+- Probar 3.3 en el dispositivo real con `ln(x)`, `1/x`, `(x^2 + 1)/x`, `atan(x)`, `1/(x - 1) + 2` y `tan(x)`, y exportar un `.ggb` para comprobar que conserva las rectas de las asíntotas, sus rótulos y sus estilos.
+- Probar 4.1–4.4 con las funciones de referencia y comprobar el formato real del CAS (`Extremum`, `f_1''`, `Solve` de derivadas, `InflectionPoint`); anotarlo en §6.3.
+- Revisar visualmente el panel definitivo (3.4) en escritorio y móvil.
 
-**Siguiente paso**
+**Siguientes pasos**
 
-- **3.4: panel definitivo.** Revisar textos y estados del panel, comportamiento móvil, pruebas de presentación con la API falsa y ausencia de regresiones.
+- **4.5 (opcional):** dibujar extremos, puntos de inflexión y cortes como puntos en la vista gráfica.
+- **13.7:** incorporar al dominio las condiciones que sólo dependen de un parámetro (`sqrt(a)`).
 
 **Limitaciones conocidas**
 
@@ -702,6 +714,67 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 1. Leer los apartados 13.3, 13.7 y 13.8.
 2. Ejecutar `npm test`.
 3. Abrir la aplicación con Live Server, comprobar 3.3 y confirmar el `.ggb`.
-4. Si 3.3 está confirmada, empezar 3.4 sin reabrir funcionalidades ya verificadas.
+4. Comprobar 3.3–3.4 y 4.1–4.4 sin reabrir funcionalidades ya verificadas y anotar los formatos reales del CAS en §6.3.
 
 **Archivos clave de 3.3:** `app/src/analisis/asintotas.js`, `app/src/geogebra/asintotas.js`, `app/src/presentacion/asintotas.js`, `app/src/presentacion/latexConjunto.js`, `app/src/geogebra/cas.js`, `app/app.js`, `pruebas/asintotas.test.js` y `pruebas/asintotasDibujo.test.js`.
+
+## 14. Etapa 4: estudio completo de la función
+
+Esta etapa amplía el análisis con el estudio de la forma de la función. Sigue el mismo principio que la etapa 3: **el motor interpreta y estructura; el CAS de GeoGebra calcula**, y cada módulo nuevo se añade a `analisis/` (qué preguntar), `presentacion/` (cómo mostrarlo) y, si procede, `geogebra/` (dibujo). El panel de `app/app.js` sólo presenta los informes.
+
+### 14.1. Comandos de GeoGebra (documentación oficial)
+
+Sintaxis comprobada en el manual oficial (`geogebra.github.io/docs/manual/en/commands/…`). Las variantes CAS son las que usa este proyecto:
+
+| Necesidad | Comando | Variante CAS y valor devuelto |
+|---|---|---|
+| Cortes con el eje x | `Root` / `Solve` | `Solve(f = 0, x)` → `{x = -1, x = 1}`; `Root(<Polynomial>)` → `{x = -2, x = 2}` |
+| Corte con el eje y | — | `f(0)` |
+| Extremos | `Extremum` (US) / `TurningPoint` | `Extremum(<Function>)` → conjunto de puntos `{(x, y), …}` |
+| Derivada | `Derivative` | `Derivative(f)` → `f'`; `Derivative(f, 2)` → `f''` (también `f'(x)`, `f''(x)`) |
+| Monotonía | — (signo de la derivada) | `Solve(Derivative(f) > 0, x)` / `Solve(Derivative(f) < 0, x)` |
+| Puntos de inflexión | `InflectionPoint` | `InflectionPoint(<Function>)` → conjunto de puntos |
+| Concavidad | — (signo de la segunda derivada) | `Solve(Derivative(f, 2) > 0, x)` / `< 0` |
+| Curvatura en un punto | `Curvature` | `Curvature(<Point>, <Object>)` → número (no da intervalos) |
+
+No existe un comando directo de monotonía ni de concavidad por intervalos: se obtienen por el **signo de la primera y la segunda derivada** con `Solve`. Estas consultas con derivadas deben **comprobarse en el applet** antes de darse por buenas y anotarse en §6.3, como exige el protocolo.
+
+### 14.2. Sub-etapas
+
+| Sub-etapa | Contenido | Cómo se verifica |
+|---|---|---|
+| 4.1 | Cortes con los ejes (raíces en x y `f(0)`). | `x^2 - 1`, `1/x`, `tan(x)`. |
+| 4.2 | Extremos: `Extremum(f_1)` y clasificación máximo/mínimo con `f_1''`. | `x^3/3 - x`. |
+| 4.3 | Monotonía: intervalos de crecimiento y decrecimiento con el signo de `f_1'`. | `x^3/3 - x`, `(x^2+1)/x`. |
+| 4.4 | Curvatura: concavidad con el signo de `f_1''` y puntos de inflexión con `InflectionPoint`. | `x^3/3 - x`, `atan(x)`. |
+
+### 14.3. Estado
+
+- **4.1 implementada y probada automáticamente** (cortes con los ejes):
+  - `app/src/analisis/cortes.js`: `Solve(f_1(x) = 0, x)` para las raíces reales y `f_1(0)` para el corte con el eje y; clasificación por partes con estados `ok`, `parcial`, `sin-cortes`, `no-disponible` y `error`.
+  - `app/src/presentacion/cortes.js`: líneas del panel con valores exactos, singular/plural, familias con `k` en KaTeX y los mensajes «sin cortes» / «no definida en x = 0» / «sin datos».
+  - Integración en `app/app.js` (cálculo inicial y refresco al mover los deslizadores).
+  - Pruebas: `pruebas/cortes.test.js` (7 casos con API falsa).
+- **4.2 implementada y probada automáticamente** (extremos):
+  - `app/src/analisis/puntos.js`: interpreta las listas de puntos del CAS, tolerante a formatos (compartido con 4.4).
+  - `app/src/analisis/extremos.js`: `Extremum(f_1)` y clasificación máximo/mínimo por el signo de `f_1''`; degrada a «sin clasificar» si el CAS no decide.
+  - `app/src/presentacion/extremos.js`: una línea por extremo con coordenadas exactas.
+  - Integración en `app/app.js` (tras los cortes) y pruebas `pruebas/extremos.test.js` (8 casos con API falsa).
+- **4.3 implementada y probada automáticamente** (monotonía):
+  - `app/src/analisis/monotonia.js`: `Solve(f_1'(x) > 0, x)` y `< 0`, normalizado con `normalizarConjunto`; un lado indeterminado no vacía el otro.
+  - `app/src/presentacion/monotonia.js`: intervalos con `estructurarConjunto` + `latexDeConjunto` (igual que el dominio).
+  - Integración en `app/app.js` (tras los extremos) y pruebas `pruebas/monotonia.test.js` (5 casos con API falsa).
+- **4.4 implementada y probada automáticamente** (curvatura):
+  - `app/src/analisis/curvatura.js`: `Solve(f_1''(x) > 0, x)` / `< 0` e `InflectionPoint(f_1)`; reutiliza `normalizarPuntos`.
+  - `app/src/presentacion/curvatura.js`: concavidades (KaTeX, igual que la monotonía) y una línea por punto de inflexión.
+  - Integración en `app/app.js` (tras la monotonía) y pruebas `pruebas/curvatura.test.js` (6 casos con API falsa).
+- **Pendiente de confirmación del usuario:** probar 4.1–4.4 en el dispositivo con `x^2 - 1`, `1/x`, `tan(x)`, `sqrt(x)`, `x^3/3 - x`, `atan(x)` y una función a trozos; comprobar el formato real de `Extremum(f_1)`, `f_1''(x0) > 0`, `Solve(f_1'(x) > 0, x)`, `Solve(f_1''(x) > 0, x)` e `InflectionPoint(f_1)`.
+- **Siguientes pasos:** 4.5 opcional (dibujar extremos, inflexiones y cortes como puntos en la vista gráfica) y la condición de dominio con parámetros (13.7).
+
+**Archivos clave de 4.1:** `app/src/analisis/cortes.js`, `app/src/presentacion/cortes.js`, `app/app.js` y `pruebas/cortes.test.js`.
+
+**Archivos clave de 4.2:** `app/src/analisis/puntos.js`, `app/src/analisis/extremos.js`, `app/src/presentacion/extremos.js`, `app/app.js` y `pruebas/extremos.test.js`.
+
+**Archivos clave de 4.3:** `app/src/analisis/monotonia.js`, `app/src/presentacion/monotonia.js`, `app/app.js` y `pruebas/monotonia.test.js`.
+
+**Archivos clave de 4.4:** `app/src/analisis/curvatura.js`, `app/src/presentacion/curvatura.js`, `app/app.js` y `pruebas/curvatura.test.js`.

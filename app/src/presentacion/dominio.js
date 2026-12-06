@@ -1,0 +1,93 @@
+/**
+ * Presentación del dominio resuelto en el panel.
+ *
+ * Solo formatea el informe de `analisis/dominio.js`: no resuelve nada. El CAS
+ * ya ha calculado el dominio; aquí se decide cómo escribirlo según su estado:
+ *
+ *   · sin-restricciones → ℝ
+ *   · vacio             → ∅
+ *   · resuelto/parcial  → conjunto en notación de intervalos (KaTeX)
+ *   · indeterminado     → las condiciones que no se pudieron resolver
+ *   · no-disponible     → aviso de CAS no disponible
+ *   · error             → aviso de error
+ *
+ * Devuelve líneas que son texto o descriptores { latex, texto }. El
+ * renderizador de KaTeX vive en `app.js`; este módulo no depende del DOM.
+ */
+
+import { estructurarConjunto } from "../analisis/conjuntos.js";
+import { latexDeConjunto } from "./latexConjunto.js";
+
+function lineaConjunto(latex, texto) {
+    return {
+        latex: `\\text{Dominio: } ${latex}`,
+        texto: `Dominio: ${texto}`
+    };
+}
+
+function lineasSinResolver(sinResolver) {
+    return sinResolver.length > 0
+        ? [`Sin resolver: ${sinResolver.join("; ")}`]
+        : [];
+}
+
+/**
+ * Convierte el informe del dominio en líneas para el panel.
+ */
+export function lineasDeDominio(informe) {
+    if (!informe) {
+        return ["Dominio: sin datos."];
+    }
+
+    switch (informe.estado) {
+        case "sin-restricciones":
+            return [lineaConjunto("\\mathbb{R}", "ℝ")];
+
+        case "vacio":
+            return [
+                lineaConjunto("\\emptyset", "∅"),
+                "La función no está definida en ningún punto."
+            ];
+
+        case "no-disponible":
+            return ["Dominio: sin datos (el CAS no está disponible)."];
+
+        case "indeterminado":
+            return [
+                "Dominio: indeterminado.",
+                ...lineasSinResolver(informe.sinResolver ?? [])
+            ];
+
+        case "error":
+            return ["Dominio: error al consultar el CAS."];
+
+        default:
+            break;
+    }
+
+    const condiciones = Array.isArray(informe.condiciones) ? informe.condiciones : [];
+    const exclusiones = Array.isArray(informe.exclusiones) ? informe.exclusiones : [];
+    const sinResolver = Array.isArray(informe.sinResolver) ? informe.sinResolver : [];
+    const lineas = [];
+    const estructura = estructurarConjunto(condiciones, exclusiones);
+
+    if (estructura !== null) {
+        lineas.push(lineaConjunto(
+            latexDeConjunto(estructura),
+            informe.conjunto ?? "indeterminado"
+        ));
+    } else if (condiciones.length > 0) {
+        // Sin notación de intervalos se muestran las condiciones del CAS.
+        lineas.push(`Dominio: ${condiciones.join("  o  ")}`);
+
+        if (exclusiones.length > 0) {
+            lineas.push(`Valores excluidos: ${exclusiones.join(", ")}`);
+        }
+    } else {
+        lineas.push("Dominio: indeterminado.");
+    }
+
+    lineas.push(...lineasSinResolver(sinResolver));
+
+    return lineas;
+}

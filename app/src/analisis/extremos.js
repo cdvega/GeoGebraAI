@@ -1,0 +1,121 @@
+/**
+ * Extremos (máximos y mínimos locales) de f_1.
+ *
+ * El cálculo se delega en el CAS de GeoGebra. Este módulo decide qué preguntar
+ * y cómo clasificar la respuesta; no calcula derivadas ni resuelve nada por su
+ * cuenta:
+ *
+ *   · puntos  → `Extremum(f_1)`, que devuelve el conjunto de extremos;
+ *   · máximo o mínimo → el signo de la segunda derivada en cada abscisa:
+ *                       `f_1''(x0) > 0` → mínimo, `f_1''(x0) < 0` → máximo.
+ *
+ * Si el CAS no responde, el extremo se muestra sin clasificar; nunca se
+ * inventa un valor ni un tipo.
+ */
+
+import { consultarCAS } from "../geogebra/cas.js";
+import { normalizarPuntos } from "./puntos.js";
+
+function nombreDeFuncion(id) {
+    return `f_${id}`;
+}
+
+/**
+ * Clasifica un extremo según el signo de la segunda derivada en su abscisa.
+ * Devuelve "minimo", "maximo" o null si el CAS no lo decide.
+ */
+function clasificar(api, nombre, x0) {
+    const abscisa = String(x0).replace(/−/g, "-");
+
+    const positivo = consultarCAS(api, `${nombre}''(${abscisa}) > 0`);
+
+    if (positivo.estado === "ok" && positivo.valor.toLowerCase() === "true") {
+        return "minimo";
+    }
+
+    const negativo = consultarCAS(api, `${nombre}''(${abscisa}) < 0`);
+
+    if (negativo.estado === "ok" && negativo.valor.toLowerCase() === "true") {
+        return "maximo";
+    }
+
+    return null;
+}
+
+/**
+ * Analiza los extremos de f_1.
+ *
+ * Devuelve un informe con:
+ *
+ *   · estado       → ok | sin-extremos | parcial | no-disponible | error
+ *   · extremos     → [{ x, y, tipo }] o [{ crudo, tipo: null }]
+ *   · advertencias → fallos concretos de las consultas
+ */
+export function analizarExtremos(api, modelo, { id = 1 } = {}) {
+    const informe = {
+        estado: "ok",
+        extremos: [],
+        advertencias: []
+    };
+
+    if (!modelo) {
+        informe.estado = "error";
+        informe.advertencias.push({ mensaje: "No hay ningún modelo que analizar." });
+
+        return informe;
+    }
+
+    const nombre = nombreDeFuncion(id);
+    const respuesta = consultarCAS(api, `Extremum(${nombre})`);
+
+    if (respuesta.estado === "error" || respuesta.estado === "no-disponible") {
+        informe.estado = respuesta.estado;
+        informe.advertencias.push({
+            mensaje: respuesta.mensaje
+                ?? "El CAS no ha calculado los extremos."
+        });
+
+        return informe;
+    }
+
+    if (respuesta.estado === "indeterminado") {
+        informe.estado = "parcial";
+        informe.advertencias.push({
+            mensaje: "El CAS no ha resuelto los extremos."
+        });
+
+        return informe;
+    }
+
+    const puntos = normalizarPuntos(respuesta.valor);
+
+    if (puntos === null) {
+        informe.estado = "parcial";
+        informe.advertencias.push({
+            mensaje: "No se ha entendido la respuesta de Extremum."
+        });
+
+        return informe;
+    }
+
+    puntos.forEach(punto => {
+        if (punto.crudo !== undefined) {
+            informe.extremos.push({ crudo: punto.crudo, tipo: null });
+            return;
+        }
+
+        informe.extremos.push({
+            x: punto.x,
+            y: punto.y,
+            tipo: clasificar(api, nombre, punto.x)
+        });
+    });
+
+    if (informe.extremos.length === 0) {
+        informe.estado = "sin-extremos";
+    } else if (informe.advertencias.length > 0) {
+        informe.estado = "parcial";
+    }
+
+    return informe;
+}

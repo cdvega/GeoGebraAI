@@ -7,15 +7,22 @@ import { activarCAS } from "./src/geogebra/cas.js";
 import { analizarDominio } from "./src/analisis/dominio.js";
 import { analizarFronteras } from "./src/analisis/fronteras.js";
 import { analizarAsintotas } from "./src/analisis/asintotas.js";
+import { analizarCortes } from "./src/analisis/cortes.js";
+import { analizarExtremos } from "./src/analisis/extremos.js";
+import { analizarMonotonia } from "./src/analisis/monotonia.js";
+import { analizarCurvatura } from "./src/analisis/curvatura.js";
 import {
     borrarAsintotasDibujadas,
     dibujarAsintotas
 } from "./src/geogebra/asintotas.js";
 import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
 import { lineasDeAsintotas } from "./src/presentacion/asintotas.js";
-import { estructurarConjunto } from "./src/analisis/conjuntos.js";
+import { lineasDeCortes } from "./src/presentacion/cortes.js";
+import { lineasDeExtremos } from "./src/presentacion/extremos.js";
+import { lineasDeMonotonia } from "./src/presentacion/monotonia.js";
+import { lineasDeCurvatura } from "./src/presentacion/curvatura.js";
+import { lineasDeDominio } from "./src/presentacion/dominio.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
-import { latexDeConjunto } from "./src/presentacion/latexConjunto.js";
 import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
 import { detectarDispositivo } from "./src/dispositivo.js";
 import { leerValores } from "./src/geogebra/deslizadores.js";
@@ -1141,6 +1148,70 @@ function lineasDeFronterasSeguras(api, modelo, unidadAngular) {
 }
 
 /**
+ * Calcula los cortes con los ejes y los convierte en líneas del panel. Un fallo
+ * no debe vaciar el resto del análisis: se devuelve una línea de aviso.
+ */
+function lineasDeCortesSeguras(api, modelo) {
+    try {
+        const informe = analizarCortes(api, modelo, { id: 1 });
+
+        return lineasDeCortes(informe);
+    } catch (error) {
+        console.error("No se pudieron analizar los cortes con los ejes:", error);
+
+        return ["Cortes: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Calcula los extremos y los convierte en líneas del panel. Un fallo no debe
+ * vaciar el resto del análisis: se devuelve una línea de aviso.
+ */
+function lineasDeExtremosSeguras(api, modelo) {
+    try {
+        const informe = analizarExtremos(api, modelo, { id: 1 });
+
+        return lineasDeExtremos(informe);
+    } catch (error) {
+        console.error("No se pudieron analizar los extremos:", error);
+
+        return ["Extremos: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Calcula la monotonía y la convierte en líneas del panel. Un fallo no debe
+ * vaciar el resto del análisis: se devuelve una línea de aviso.
+ */
+function lineasDeMonotoniaSeguras(api, modelo) {
+    try {
+        const informe = analizarMonotonia(api, modelo, { id: 1 });
+
+        return lineasDeMonotonia(informe);
+    } catch (error) {
+        console.error("No se pudo analizar la monotonía:", error);
+
+        return ["Monotonía: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Calcula la curvatura y la convierte en líneas del panel. Un fallo no debe
+ * vaciar el resto del análisis: se devuelve una línea de aviso.
+ */
+function lineasDeCurvaturaSeguras(api, modelo) {
+    try {
+        const informe = analizarCurvatura(api, modelo, { id: 1 });
+
+        return lineasDeCurvatura(informe);
+    } catch (error) {
+        console.error("No se pudo analizar la curvatura:", error);
+
+        return ["Curvatura: error al consultar el CAS."];
+    }
+}
+
+/**
  * Calcula las asíntotas, las dibuja en la vista gráfica y las convierte en
  * líneas del panel. Un fallo no debe vaciar el resto del análisis: se borran
  * las rectas anteriores y se devuelve una línea de aviso.
@@ -1204,11 +1275,19 @@ function refrescarAnalisis() {
             unidadAngularPanel,
             informe
         );
+        const lineasCortes = lineasDeCortesSeguras(api, modelo);
+        const lineasExtremos = lineasDeExtremosSeguras(api, modelo);
+        const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
+        const lineasCurvatura = lineasDeCurvaturaSeguras(api, modelo);
 
         mostrarAnalisis(
             [
                 ...lineasDeParametros(valores, faltantes),
                 ...lineasDeDominio(informe),
+                ...lineasCortes,
+                ...lineasExtremos,
+                ...lineasMonotonia,
+                ...lineasCurvatura,
                 ...lineasFronteras,
                 ...lineasAsintotas
             ],
@@ -1288,6 +1367,10 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             unidadAngular,
             informe
         );
+        const lineasCortes = lineasDeCortesSeguras(api, modelo);
+        const lineasExtremos = lineasDeExtremosSeguras(api, modelo);
+        const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
+        const lineasCurvatura = lineasDeCurvaturaSeguras(api, modelo);
 
         console.log("Análisis del dominio:", informe);
 
@@ -1299,6 +1382,10 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             [
                 ...lineasParametros,
                 ...lineasDeDominio(informe),
+                ...lineasCortes,
+                ...lineasExtremos,
+                ...lineasMonotonia,
+                ...lineasCurvatura,
                 ...lineasFronteras,
                 ...lineasAsintotas
             ],
@@ -1414,70 +1501,6 @@ function mostrarAnalisis(lineas, titulo = null) {
 
         contenedor.appendChild(parrafo);
     });
-}
-
-/**
- * Línea del dominio: el conjunto en LaTeX con KaTeX y texto plano de reserva.
- */
-function lineaDominio(latex, textoPlano) {
-    const html = latexAHtml(latex);
-
-    if (html === null) {
-        return `Dominio: ${textoPlano}`;
-    }
-
-    return { html: `Dominio: <span class="conjunto">${html}</span>` };
-}
-
-function lineasDeDominio(informe) {
-    switch (informe.estado) {
-        case "sin-restricciones":
-            return [lineaDominio("\\mathbb{R}", "ℝ")];
-        case "vacio":
-            return [
-                lineaDominio("\\emptyset", "∅"),
-                "La función no está definida en ningún punto."
-            ];
-        case "no-disponible":
-            return ["Dominio: sin datos (el CAS no está disponible)."];
-        case "indeterminado":
-            return [
-                "Dominio: indeterminado.",
-                `Sin resolver: ${informe.sinResolver.join("; ")}`
-            ];
-        case "error":
-            return ["Análisis: error al consultar el CAS."];
-        default:
-            break;
-    }
-
-    const lineas = [];
-    const estructura = estructurarConjunto(
-        informe.condiciones,
-        informe.exclusiones
-    );
-
-    if (estructura !== null) {
-        lineas.push(lineaDominio(
-            latexDeConjunto(estructura),
-            informe.conjunto ?? "indeterminado"
-        ));
-    } else if (informe.condiciones.length > 0) {
-        // Sin notación de intervalos se muestran las condiciones del CAS.
-        lineas.push(`Dominio: ${informe.condiciones.join("  o  ")}`);
-
-        if (informe.exclusiones.length > 0) {
-            lineas.push(`Valores excluidos: ${informe.exclusiones.join(", ")}`);
-        }
-    } else {
-        lineas.push("Dominio: indeterminado.");
-    }
-
-    if (informe.sinResolver.length > 0) {
-        lineas.push(`Sin resolver: ${informe.sinResolver.join("; ")}`);
-    }
-
-    return lineas;
 }
 
 function representarConfiguracion() {
