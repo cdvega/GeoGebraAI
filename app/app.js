@@ -11,16 +11,24 @@ import { analizarCortes } from "./src/analisis/cortes.js";
 import { analizarExtremos } from "./src/analisis/extremos.js";
 import { analizarMonotonia } from "./src/analisis/monotonia.js";
 import { analizarCurvatura } from "./src/analisis/curvatura.js";
+import { analizarRecorrido } from "./src/analisis/recorrido.js";
+import { analizarAgujeros } from "./src/analisis/agujeros.js";
 import {
     borrarAsintotasDibujadas,
     dibujarAsintotas
 } from "./src/geogebra/asintotas.js";
+import {
+    borrarAgujerosDibujados,
+    dibujarAgujeros
+} from "./src/geogebra/agujeros.js";
 import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
 import { lineasDeAsintotas } from "./src/presentacion/asintotas.js";
 import { lineasDeCortes } from "./src/presentacion/cortes.js";
 import { lineasDeExtremos } from "./src/presentacion/extremos.js";
 import { lineasDeMonotonia } from "./src/presentacion/monotonia.js";
 import { lineasDeCurvatura } from "./src/presentacion/curvatura.js";
+import { lineasDeRecorrido } from "./src/presentacion/recorrido.js";
+import { lineasDeAgujeros } from "./src/presentacion/agujeros.js";
 import { lineasDeDominio } from "./src/presentacion/dominio.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
 import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
@@ -1212,6 +1220,50 @@ function analizarCurvaturaSeguro(api, modelo) {
 }
 
 /**
+ * Calcula el recorrido y lo convierte en líneas del panel. Necesita el informe
+ * del dominio (intervalos) y el de los extremos (valores interiores). Un fallo
+ * no debe vaciar el resto del análisis: se devuelve una línea de aviso.
+ */
+function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos) {
+    try {
+        const informe = analizarRecorrido(api, modelo, {
+            id: 1,
+            informeDominio,
+            informeExtremos
+        });
+
+        return lineasDeRecorrido(informe);
+    } catch (error) {
+        console.error("No se pudo analizar el recorrido:", error);
+
+        return ["Recorrido: error al consultar el CAS."];
+    }
+}
+
+/**
+ * Analiza los agujeros (discontinuidades evitables), los dibuja en la vista
+ * gráfica y devuelve sus líneas del panel. Un fallo borra los marcadores y no
+ * rompe el resto del análisis.
+ */
+function analizarAgujerosActuales(api, modelo, informeDominio) {
+    try {
+        const informe = analizarAgujeros(api, modelo, { id: 1, informeDominio });
+        const dibujo = dibujarAgujeros(api, informe);
+
+        if (dibujo.advertencias.length > 0) {
+            console.warn("Advertencias al dibujar los agujeros:", dibujo.advertencias);
+        }
+
+        return lineasDeAgujeros(informe);
+    } catch (error) {
+        console.error("No se pudieron analizar los agujeros:", error);
+        borrarAgujerosDibujados(api);
+
+        return [];
+    }
+}
+
+/**
  * Calcula las asíntotas, las dibuja en la vista gráfica y las convierte en
  * líneas del panel. Un fallo no debe vaciar el resto del análisis: se borran
  * las rectas anteriores y se devuelve una línea de aviso.
@@ -1279,11 +1331,15 @@ function refrescarAnalisis() {
         const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
         const curvatura = analizarCurvaturaSeguro(api, modelo);
+        const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
+        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
 
         mostrarAnalisis(
             [
                 ...lineasDeParametros(valores, faltantes),
                 ...lineasDeDominio(informe),
+                ...lineasRecorrido,
+                ...lineasAgujeros,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,
@@ -1371,6 +1427,8 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
         const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
         const curvatura = analizarCurvaturaSeguro(api, modelo);
+        const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
+        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
 
         console.log("Análisis del dominio:", informe);
 
@@ -1382,6 +1440,8 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             [
                 ...lineasParametros,
                 ...lineasDeDominio(informe),
+                ...lineasRecorrido,
+                ...lineasAgujeros,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,

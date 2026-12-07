@@ -3,7 +3,7 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS) y sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura) implementadas; 4.5 (dibujo de puntos) implementada pero **desactivada a la espera de una nueva idea**. **291 pruebas en verde**. Pendiente: confirmación en el dispositivo de 3.3, 3.4 y 4.1–4.4, y la condición de dominio con parámetros (13.7). Ver §13.8 y §14.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (etapa 5) y los **agujeros** de las discontinuidades evitables implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **304 pruebas en verde**. Pendiente: confirmación en el dispositivo, tipografía del panel y la condición de dominio con parámetros (13.7). Ver §13.8 y §14–§16.
 
 ## 1. Descripción del proyecto
 
@@ -173,7 +173,8 @@ Puente con la API oficial de GeoGebra:
 - `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial, y lectura de sus valores actuales (`getValue`, con respaldo en el XML) para el panel de análisis.
 - `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
 - `asintotas.js`: dibuja las asíntotas finitas de f_1 como rectas nativas (`x = ...`, `y = ...`, `y = m·x + b`) en granate oscuro, con trazo discontinuo, capa 2, fijas y con el valor como rótulo (`setCaption` + `setLabelStyle(3)`). Antes de cada redibujado elimina las rectas anteriores. Las familias infinitas, como las verticales de `tan(x)`, no se dibujan; el panel las sigue mostrando como texto.
-- `puntos.js`: dibuja los puntos del análisis (extremos, puntos de inflexión y cortes con los ejes) como puntos nativos rellenos, con color por tipo, rótulo oculto y fijos; elimina los de la ejecución anterior antes de redibujar. Traduce el texto del CAS con `interpretarTextoCAS` + `textoGeoGebra` y omite lo que no se puede traducir (familias con `k`, «?»).
+- `puntos.js`: dibuja los puntos del análisis (extremos, puntos de inflexión y cortes con los ejes) como puntos nativos rellenos, con color por tipo, rótulo oculto y fijos; elimina los de la ejecución anterior antes de redibujar. Traduce el texto del CAS con `interpretarTextoCAS` + `textoGeoGebra` y omite lo que no se puede traducir (familias con `k`, «?»). (Módulo conservado, pero **desactivado**: ver §14.3.)
+- `agujeros.js`: dibuja los agujeros como un **punto blanco de fondo** y un **círculo hueco** encima (mismo estilo que los extremos no incluidos de los tramos), en el color de `f_1`; borra los marcadores de la pasada anterior. Traduce el texto del CAS y omite lo que no se puede dibujar.
 - `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar. El encendido se comparte entre llamadas concurrentes, espera hasta 5 s y el panel reintenta una vez en el primer arranque si el applet aún no ha habilitado la vista CAS.
 - Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
 
@@ -194,6 +195,8 @@ Contiene las consultas de análisis delegadas en GeoGebra:
 - `extremos.js`: decide qué preguntar para los extremos (`Extremum(f_1)`) y los clasifica como máximo o mínimo por el signo de la segunda derivada (`f_1''(x0) > 0` / `< 0`); si el CAS no lo decide, el extremo queda sin clasificar. No calcula derivadas por su cuenta.
 - `monotonia.js`: decide qué preguntar para la monotonía (`Solve(f_1'(x) > 0, x)` y `< 0`) y normaliza la respuesta con el mismo formato que el dominio. Un fallo en un lado no vacía el otro. No calcula derivadas por su cuenta.
 - `curvatura.js`: decide qué preguntar para la curvatura (`Solve(f_1''(x) > 0, x)` y `< 0` para la concavidad, e `InflectionPoint(f_1)` para los puntos de inflexión, reutilizando el parser de puntos). Un fallo en una parte no vacía las demás. No calcula derivadas por su cuenta.
+- `recorrido.js`: calcula el recorrido (imagen) de forma rigurosa: sobre cada intervalo del dominio, la imagen es el intervalo entre el ínfimo y el supremo de f (límites en los extremos con `Limit`/`LimitAbove`/`LimitBelow` + valores de los extremos interiores), y el recorrido es su unión. Cierra o abre cada extremo según se alcance; si un valor es simbólico o falta, el recorrido queda «parcial/indeterminado». Las funciones a trozos quedan indeterminadas por ahora.
+- `agujeros.js`: detecta las discontinuidades evitables de una función normal. Toma los puntos excluidos aislados del dominio y pregunta `LimitBelow`/`LimitAbove`; si ambos límites son finitos e iguales hay agujero (asíntota vertical y salto se descartan). No se aplica a las funciones a trozos (sus huecos ya los marca `geogebra/extremos.js`).
 
 No calcula nada por su cuenta: la resolución corresponde al CAS.
 
@@ -210,6 +213,8 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 - `extremos.js`: escribe cada extremo en su propia línea (`Máximo en (−1, 2/3).`, `Mínimo en (1, −2/3).`, `Extremo en (…).` cuando no se pudo clasificar), con las coordenadas exactas del CAS. Solo formatea el informe de `analisis/extremos.js`.
 - `monotonia.js`: escribe los intervalos de crecimiento y decrecimiento con la misma maquinaria que el dominio (`estructurarConjunto` + `latexDeConjunto` para KaTeX), con el texto de reserva de `formatearConjunto`. Solo formatea el informe de `analisis/monotonia.js`.
 - `curvatura.js`: escribe las concavidades hacia arriba y hacia abajo (con la misma maquinaria que la monotonía) y una línea por punto de inflexión (`Punto de inflexión en (0, 0).`). Solo formatea el informe de `analisis/curvatura.js`.
+- `recorrido.js`: escribe `Recorrido: [0, +∞)` con la misma maquinaria que el dominio (`latexDeConjunto`) y texto de reserva. Solo formatea el informe de `analisis/recorrido.js`.
+- `agujeros.js`: escribe `Discontinuidad evitable en x = 1 (agujero en (1, 2)).` por cada agujero; no añade ruido cuando no hay ninguno. Solo formatea el informe de `analisis/agujeros.js`.
 
 El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función, `latexDeConjunto()` para el dominio y `latexDeValorCAS()` para las familias de asíntotas verticales. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto`, los rótulos de las asíntotas y el texto escrito por el usuario), sin romper la representación.
 
@@ -689,7 +694,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - El encendido del CAS se comparte entre llamadas, espera hasta 5 s y el primer análisis reintenta una vez.
 - 3.4: panel definitivo. La presentación del dominio se ha extraído a `app/src/presentacion/dominio.js` (función pura, probada con API falsa), con los textos y estados unificados (incluido el estado `parcial` y el mensaje de error «Dominio: error al consultar el CAS.»). El renderizado de KaTeX sigue en `app.js`, que sólo pinta los informes.
 
-**Estado de pruebas:** `npm test` en verde con **291 pruebas**. Caché de la aplicación: `?v=20260612h`.
+**Estado de pruebas:** `npm test` en verde con **304 pruebas**. Caché de la aplicación: `?v=20260612j`.
 
 **Pendiente de confirmación del usuario**
 
@@ -784,3 +789,44 @@ No existe un comando directo de monotonía ni de concavidad por intervalos: se o
 **Archivos clave de 4.4:** `app/src/analisis/curvatura.js`, `app/src/presentacion/curvatura.js`, `app/app.js` y `pruebas/curvatura.test.js`.
 
 **Archivos clave de 4.5:** `app/src/geogebra/puntos.js`, `app/app.js` y `pruebas/puntosDibujo.test.js`.
+
+## 15. Etapa 5: Recorrido (imagen)
+
+### 15.1. Método
+GeoGebra no tiene comando de recorrido. Se calcula de forma **rigurosa** a partir del dominio y de los extremos: sobre cada intervalo del dominio, `f_1` es continua y su imagen es el intervalo entre el ínfimo y el supremo de `f` en ese intervalo. Esos extremos salen de:
+
+- los **límites** en los extremos del intervalo: `Limit(f_1, ±∞)` en el infinito y `LimitAbove`/`LimitBelow` en puntos finitos (aproximando por dentro, ya comprobado en las fronteras);
+- los **valores de los extremos interiores** (`analisis/extremos.js`).
+
+La **unión** de las imágenes de todos los intervalos de dominio es el recorrido. Cada extremo se **cierra** si el valor se alcanza (extremo interior, o extremo del dominio incluido con `f(a)` igual al límite) y se **abre** si es `±∞`, una asíntota o un valor no alcanzado. Si un límite o valor es simbólico (no ordenable) o falta, el recorrido queda **«parcial/indeterminado»**; nunca se inventa.
+
+### 15.2. Estado
+- **Implementado y probado automáticamente** (`pruebas/recorrido.test.js`, 8 casos con API falsa):
+  - `app/src/analisis/recorrido.js` (`analizarRecorrido`): intervalos de dominio, límites laterales, fusión e informe;
+  - `app/src/presentacion/recorrido.js` (`lineasDeRecorrido`);
+  - integración en `app/app.js` **justo después del dominio** en los dos flujos (usa `informeDominio` y el informe de extremos).
+- Se muestra `Recorrido: …` tras `Dominio:` con la misma tipografía (KaTeX) que el resto del panel.
+- **Funciones a trozos:** por ahora `Recorrido: indeterminado` (se abordará aparte, por la continuidad en las fronteras).
+- **Pendiente de confirmación del usuario (navegador):** `x^2` → `[0, +∞)`, `1/x` → `ℝ − {0}`, `x^3/3 − x` → `ℝ`, `ln(x)` → `ℝ`, `sqrt(x)` → `[0, +∞)`; y que `LimitAbove`/`LimitBelow` en puntos finitos dan el valor esperado. Los recorridos con extremos simbólicos (p. ej. `π/2`) quedan «parcial» a la espera de tratamiento.
+
+**Archivos clave de 5:** `app/src/analisis/recorrido.js`, `app/src/presentacion/recorrido.js`, `app/app.js` y `pruebas/recorrido.test.js`.
+
+## 16. Agujeros (discontinuidades evitables)
+
+### 16.1. Método
+Un **agujero** es un punto excluido del dominio en el que el límite existe y es **finito** (los dos límites laterales coinciden), como en `f(x) = (x²−1)/(x−1)` en `x = 1`. Se detecta delegando en el CAS:
+
+- **candidatos**: los puntos excluidos aislados del dominio (de `estructurarConjunto`; las familias como las de `tan(x)` se descartan);
+- `LimitBelow(f_1, x0)` y `LimitAbove(f_1, x0)`: si ambos son **finitos e iguales** → agujero en `(x0, límite)`; si alguno es **infinito** → asíntota vertical (sin agujero); si **difieren** → salto (no evitable).
+
+Solo se aplica a **funciones normales**: los tramos ya marcan sus huecos con los extremos no incluidos (`geogebra/extremos.js`).
+
+### 16.2. Estado
+- **Implementado y probado automáticamente** (`pruebas/agujeros.test.js`, 5 casos con API falsa):
+  - `app/src/analisis/agujeros.js` (detección), `app/src/presentacion/agujeros.js` (línea del panel) y `app/src/geogebra/agujeros.js` (dibujo);
+  - integración en `app/app.js` tras el recorrido, en los dos flujos.
+- El agujero se dibuja como **punto blanco de fondo + círculo hueco**, idéntico a los extremos no incluidos de las funciones a trozos, en el color de `f_1`.
+- El panel muestra `Discontinuidad evitable en x = 1 (agujero en (1, 2)).`; no añade ruido si no hay agujeros.
+- **Pendiente de confirmación del usuario (navegador):** `(x^2-1)/(x-1)` debe mostrar el círculo hueco en `(1, 2)`; `1/x` sin agujero (solo su asíntota); `sin(x)/x` → agujero en `(0, 1)`. Confirmar que GeoGebra no simplifica `f_1` al dibujarla (si no mostrara el hueco, se vería y ajustaríamos).
+
+**Archivos clave de 16:** `app/src/analisis/agujeros.js`, `app/src/presentacion/agujeros.js`, `app/src/geogebra/agujeros.js`, `app/app.js` y `pruebas/agujeros.test.js`.
