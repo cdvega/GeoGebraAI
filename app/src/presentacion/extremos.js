@@ -2,8 +2,12 @@
  * Presentación de los extremos en el panel.
  *
  * Solo formatea el informe de `analisis/extremos.js`: no calcula ni clasifica.
- * Cada extremo se escribe en su propia línea con sus coordenadas exactas.
+ * Cada extremo se escribe en su propia línea con sus coordenadas exactas. Los
+ * extremos que son una familia (periódicos, con el parámetro entero) se
+ * escriben con KaTeX e `k ∈ ℤ`, sin tratar de clasificarlos ni dibujarlos.
  */
+
+import { latexDeValorCAS } from "./latexConjunto.js";
 
 /** Signo menos tipográfico, coherente con el resto del panel. */
 export function formatearValor(valor) {
@@ -17,6 +21,22 @@ function formatearPunto(punto) {
 function lineaDeExtremo(extremo) {
     if (extremo.crudo !== undefined) {
         return `Extremo en ${extremo.crudo}.`;
+    }
+
+    if (extremo.familia) {
+        const xLatex = latexDeValorCAS(extremo.x, { conParametros: true });
+
+        if (extremo.y === null || extremo.y === undefined) {
+            return {
+                latex: `\\text{Extremos en } x = ${xLatex}`,
+                texto: `Extremos en x = ${extremo.x}.`
+            };
+        }
+
+        return {
+            latex: `\\text{Extremos en } x = ${xLatex},\\ f = ${latexDeValorCAS(extremo.y)}`,
+            texto: `Extremos en x = ${extremo.x}, con f = ${formatearValor(extremo.y)}.`
+        };
     }
 
     const punto = formatearPunto(extremo);

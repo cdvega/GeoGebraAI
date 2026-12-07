@@ -56,7 +56,12 @@ export function traducirRestriccion(restriccion, { unidadAngular = RADIANES } = 
     const texto = textoGeoGebra(restriccion.subexpresion, { unidadAngular });
 
     if (!dependeDeLaVariable(restriccion.subexpresion)) {
-        return { clase: "sin-variable", condiciones: [texto] };
+        // Condición sobre un parámetro (no sobre x): se conserva completa
+        // ((a) ≥ 0, (a) ≠ 0…) para poder comprobarla con el valor del deslizador
+        // y, si no se cumple, dejar el dominio vacío.
+        const condicionesParametro = inecuaciones(restriccion.condicion, texto);
+
+        return { clase: "sin-variable", condiciones: condicionesParametro ?? [texto] };
     }
 
     // La tangente no está definida donde se anula el coseno del ángulo. Se

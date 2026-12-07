@@ -22,7 +22,9 @@ export function lineasDeRecorrido(informe) {
         case "no-disponible":
             return ["Recorrido: sin datos (el CAS no está disponible)."];
         case "indeterminado":
-            return ["Recorrido: indeterminado."];
+            return [informe.detalle === "periodica"
+                ? "Recorrido: no calculable (función periódica u oscilante)."
+                : "Recorrido: indeterminado."];
         default:
             break;
     }

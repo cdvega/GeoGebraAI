@@ -91,23 +91,53 @@ function informeVacio() {
 }
 
 /**
- * Clasifica las restricciones de una expresión en inclusiones y exclusiones.
+ * Comprueba con el CAS las condiciones que solo dependen de un parámetro
+ * (`(a) ≥ 0`, `(a) ≠ 0`…). Como no dependen de x, o se cumplen siempre o no
+ * se cumplen nunca: si el CAS responde «false», la función no está definida en
+ * ningún punto y el dominio queda vacío. Devuelve true en ese caso.
  */
-function clasificar(restricciones, unidadAngular, informe) {
-    const traducciones = (restricciones ?? []).map(restriccion =>
-        traducirRestriccion(restriccion, { unidadAngular })
-    );
+function evaluarCondicionesDeParametro(api, traducciones, informe) {
+    let imposible = false;
 
     traducciones
         .filter(traduccion => traduccion.clase === "sin-variable")
         .forEach(traduccion => {
+            traduccion.condiciones.forEach(condicion => {
+                const respuesta = consultarCAS(api, condicion);
+                const valor = respuesta.estado === "ok"
+                    ? respuesta.valor.trim().toLowerCase()
+                    : null;
+
+                if (valor === "false") {
+                    imposible = true;
+                } else if (valor !== "true") {
+                    informe.notas.push({
+                        mensaje: `No se ha podido comprobar la condición sobre un parámetro: ${condicion}.`
+                    });
+                }
+            });
+
             informe.notas.push({
-                mensaje: `Condición sobre un parámetro, no sobre x: ${traduccion.condiciones[0]}.`
+                mensaje: `Condición sobre un parámetro, no sobre x: ${traduccion.condiciones.join(", ")}.`
             });
         });
 
+    return imposible;
+}
+
+/**
+ * Clasifica las restricciones de una expresión en inclusiones y exclusiones.
+ */
+function clasificar(restricciones, unidadAngular, informe, api) {
+    const traducciones = (restricciones ?? []).map(restriccion =>
+        traducirRestriccion(restriccion, { unidadAngular })
+    );
+
+    const imposibleParametro = evaluarCondicionesDeParametro(api, traducciones, informe);
+
     return {
-        imposible: traducciones.some(traduccion => traduccion.clase === "imposible"),
+        imposible: traducciones.some(traduccion => traduccion.clase === "imposible")
+            || imposibleParametro,
         inclusiones: traducciones
             .filter(traduccion => traduccion.clase === "inclusion")
             .flatMap(traduccion => traduccion.condiciones),
@@ -256,7 +286,8 @@ function analizarNormal(api, modelo, unidadAngular) {
     const clasificacion = clasificar(
         modelo.dominio?.restricciones,
         unidadAngular,
-        informe
+        informe,
+        api
     );
 
     if (clasificacion.imposible) {
@@ -283,7 +314,8 @@ function analizarTramos(api, modelo, unidadAngular) {
         const clasificacion = clasificar(
             tramo.expresion?.restricciones,
             unidadAngular,
-            informe
+            informe,
+            api
         );
 
         if (clasificacion.imposible) {

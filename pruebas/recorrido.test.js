@@ -139,3 +139,21 @@ test("sin CAS disponible no se consulta nada", () => {
         "Recorrido: sin datos (el CAS no está disponible)."
     ]);
 });
+
+test("una función periódica (sin límite en ±∞) indica recorrido no calculable", () => {
+    const api = apiQueResponde({
+        "Limit(f_1, -∞)": "?",
+        "Limit(f_1, ∞)": "?"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "periodica");
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (función periódica u oscilante)."
+    ]);
+});

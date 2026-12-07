@@ -13,6 +13,7 @@ import { analizarMonotonia } from "./src/analisis/monotonia.js";
 import { analizarCurvatura } from "./src/analisis/curvatura.js";
 import { analizarRecorrido } from "./src/analisis/recorrido.js";
 import { analizarAgujeros } from "./src/analisis/agujeros.js";
+import { analizarPeriodo } from "./src/analisis/periodo.js";
 import {
     borrarAsintotasDibujadas,
     dibujarAsintotas
@@ -29,6 +30,7 @@ import { lineasDeMonotonia } from "./src/presentacion/monotonia.js";
 import { lineasDeCurvatura } from "./src/presentacion/curvatura.js";
 import { lineasDeRecorrido } from "./src/presentacion/recorrido.js";
 import { lineasDeAgujeros } from "./src/presentacion/agujeros.js";
+import { lineasDePeriodo } from "./src/presentacion/periodo.js";
 import { lineasDeDominio } from "./src/presentacion/dominio.js";
 import { textoLeyenda } from "./src/geogebra/latex.js";
 import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
@@ -1264,6 +1266,26 @@ function analizarAgujerosActuales(api, modelo, informeDominio) {
 }
 
 /**
+ * Calcula el periodo y lo convierte en líneas del panel. Solo se muestra si se
+ * ha hallado un periodo (las no periódicas no añaden ruido). Un fallo no rompe
+ * el resto del análisis: se devuelve una lista vacía.
+ */
+function analizarPeriodoSeguro(api, modelo, unidadAngular) {
+    try {
+        const informe = analizarPeriodo(api, modelo, { id: 1, unidadAngular });
+        const lineas = lineasDePeriodo(informe);
+
+        console.log("PERIODO-DBG estado:", informe.estado, "periodo:", JSON.stringify(informe.periodo), "líneas:", lineas);
+
+        return lineas;
+    } catch (error) {
+        console.error("No se pudo analizar el periodo:", error);
+
+        return [];
+    }
+}
+
+/**
  * Calcula las asíntotas, las dibuja en la vista gráfica y las convierte en
  * líneas del panel. Un fallo no debe vaciar el resto del análisis: se borran
  * las rectas anteriores y se devuelve una línea de aviso.
@@ -1333,6 +1355,7 @@ function refrescarAnalisis() {
         const curvatura = analizarCurvaturaSeguro(api, modelo);
         const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
         const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
+        const lineasPeriodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
 
         mostrarAnalisis(
             [
@@ -1340,6 +1363,7 @@ function refrescarAnalisis() {
                 ...lineasDeDominio(informe),
                 ...lineasRecorrido,
                 ...lineasAgujeros,
+                ...lineasPeriodo,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,
@@ -1429,6 +1453,7 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
         const curvatura = analizarCurvaturaSeguro(api, modelo);
         const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
         const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
+        const lineasPeriodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
 
         console.log("Análisis del dominio:", informe);
 
@@ -1442,6 +1467,7 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
                 ...lineasDeDominio(informe),
                 ...lineasRecorrido,
                 ...lineasAgujeros,
+                ...lineasPeriodo,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,

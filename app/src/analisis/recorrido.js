@@ -111,6 +111,11 @@ function limiteLateral(api, nombre, extremo, lado, informe) {
 
     if (respuesta.estado !== "ok") {
         informe.sinResolver.push(comando);
+
+        if (extremo === null) {
+            informe.limiteInfinitoIndeterminado = true;
+        }
+
         return undefined;
     }
 
@@ -118,6 +123,11 @@ function limiteLateral(api, nombre, extremo, lado, informe) {
 
     if (valor.tipo === "indeterminado") {
         informe.sinResolver.push(comando);
+
+        if (extremo === null) {
+            informe.limiteInfinitoIndeterminado = true;
+        }
+
         return undefined;
     }
 
@@ -446,6 +456,10 @@ export function analizarRecorrido(api, modelo, {
 
     if (imagenes.length === 0) {
         informe.estado = "indeterminado";
+
+        if (informe.limiteInfinitoIndeterminado) {
+            informe.detalle = "periodica";
+        }
 
         return informe;
     }

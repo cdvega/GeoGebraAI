@@ -60,10 +60,10 @@ test("la exclusión usa la misma unidad angular que el dibujo", () => {
     );
 });
 
-test("las condiciones sobre parámetros no son dominio en x", () => {
+test("las condiciones sobre parámetros se conservan completas (no son dominio en x)", () => {
     assert.deepEqual(
         traducirRestriccion(restriccionDe("raiz(a, x)")),
-        { clase: "sin-variable", condiciones: ["a"] }
+        { clase: "sin-variable", condiciones: ["(a) ≠ 0"] }
     );
 });
 
@@ -287,5 +287,57 @@ test("sin CAS el dominio queda sin datos", () => {
         analizarDominio({}, crearFuncionNormal("sqrt(x)")).estado,
         "no-disponible"
     );
+});
+
+/** API que responde a condiciones sobre parámetros y al resto con "?". */
+function apiCondiciones(respuestas) {
+    const consultas = [];
+
+    return {
+        consultas,
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+
+            return Object.hasOwn(respuestas, entrada)
+                ? respuestas[entrada]
+                : "?";
+        }
+    };
+}
+
+test("una condición sobre un parámetro que no se cumple vacía el dominio", () => {
+    const api = apiCondiciones({ "(a) ≥ 0": "false" });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(a)"));
+
+    assert.equal(informe.estado, "vacio");
+    assert.equal(informe.conjunto, "∅");
+    assert.ok(api.consultas.includes("(a) ≥ 0"));
+});
+
+test("una condición sobre un parámetro que se cumple no restringe el dominio", () => {
+    const api = apiCondiciones({ "(a) ≥ 0": "true" });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(a)"));
+
+    assert.equal(informe.estado, "sin-restricciones");
+    assert.equal(informe.conjunto, "ℝ");
+});
+
+test("un denominador parámetro que se anula vacía el dominio", () => {
+    const api = apiCondiciones({ "(a) ≠ 0": "false" });
+
+    const informe = analizarDominio(api, crearFuncionNormal("x / a"));
+
+    assert.equal(informe.estado, "vacio");
+    assert.equal(informe.conjunto, "∅");
+});
+
+test("si no se puede comprobar el parámetro, el dominio no se vacía", () => {
+    const informe = analizarDominio(apiCondiciones({}), crearFuncionNormal("sqrt(a)"));
+
+    assert.equal(informe.estado, "sin-restricciones");
+    assert.equal(informe.conjunto, "ℝ");
 });
 

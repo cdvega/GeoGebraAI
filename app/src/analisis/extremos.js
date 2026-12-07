@@ -15,9 +15,19 @@
 
 import { consultarCAS } from "../geogebra/cas.js";
 import { normalizarPuntos } from "./puntos.js";
+import { interpretarResultado } from "./limites.js";
+import { normalizarConjunto } from "./dominio.js";
+import { valorDeSolucion } from "./conjuntos.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
+}
+
+/** Devuelve el valor numérico de un texto del CAS, o null si es simbólico. */
+function aNumero(texto) {
+    const resultado = interpretarResultado(texto);
+
+    return resultado.tipo === "numero" ? resultado.valor : null;
 }
 
 /**
@@ -40,6 +50,41 @@ function clasificar(api, nombre, x0) {
     }
 
     return null;
+}
+
+/**
+ * Cuando `Extremum(f_1)` viene vacío (funciones periódicas como sin(x)),
+ * obtiene los puntos críticos con `Solve(f_1'(x) = 0, x)`. Solo se añaden las
+ * soluciones que son una **familia** (abscisa simbólica con el parámetro
+ * entero): un punto crítico numérico podría no ser extremo (f''=0, inflexión),
+ * así que esos se dejan para `Extremum`.
+ */
+function agregarPuntosCriticos(api, nombre, informe) {
+    const respuesta = consultarCAS(api, `Solve(${nombre}'(x) = 0, x)`);
+
+    if (respuesta.estado !== "ok") {
+        return;
+    }
+
+    const conjunto = normalizarConjunto(respuesta.valor);
+
+    if (conjunto === null) {
+        return;
+    }
+
+    conjunto.forEach(condicion => {
+        if (!/^x\s*=/.test(condicion)) {
+            return;
+        }
+
+        const valorX = valorDeSolucion(condicion);
+
+        if (valorX === "" || aNumero(valorX) !== null) {
+            return;
+        }
+
+        informe.extremos.push({ familia: true, x: valorX, y: null, tipo: null });
+    });
 }
 
 /**
@@ -104,12 +149,24 @@ export function analizarExtremos(api, modelo, { id = 1 } = {}) {
             return;
         }
 
+        // Abscisa u ordenada simbólica → familia (extremos periódicos, como
+        // los de sin(x)): no es un punto aislado, así que no se clasifica con
+        // f'' ni se dibuja. Se presenta como texto.
+        if (aNumero(punto.x) === null || aNumero(punto.y) === null) {
+            informe.extremos.push({ familia: true, x: punto.x, y: punto.y, tipo: null });
+            return;
+        }
+
         informe.extremos.push({
             x: punto.x,
             y: punto.y,
             tipo: clasificar(api, nombre, punto.x)
         });
     });
+
+    if (informe.extremos.length === 0) {
+        agregarPuntosCriticos(api, nombre, informe);
+    }
 
     if (informe.extremos.length === 0) {
         informe.estado = "sin-extremos";

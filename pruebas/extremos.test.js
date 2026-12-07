@@ -120,3 +120,61 @@ test("sin CAS disponible no se consulta nada", () => {
         "Extremos: sin datos (el CAS no está disponible)."
     ]);
 });
+
+test("los extremos periódicos se presentan como familia y no se clasifican", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{(k_{1} π + 1 / 2 π, 1)}"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("sin(x)"));
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.extremos, [
+        { familia: true, x: "k_{1} π + 1 / 2 π", y: "1", tipo: null }
+    ]);
+
+    // No se consulta f'' para una familia.
+    assert.deepEqual(api.consultas, ["Extremum(f_1)"]);
+
+    const [linea] = lineasDeExtremos(informe);
+
+    assert.equal(typeof linea, "object");
+    assert.match(linea.latex, /\\text\{Extremos en \}/);
+    assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
+    assert.equal(linea.texto, "Extremos en x = k_{1} π + 1 / 2 π, con f = 1.");
+});
+
+test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{}",
+        "Solve(f_1'(x) = 0, x)": "{x = k_{1} π + 1 / 2 π}"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("sin(x)"));
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.extremos, [
+        { familia: true, x: "k_{1} π + 1 / 2 π", y: null, tipo: null }
+    ]);
+    assert.ok(api.consultas.includes("Extremum(f_1)"));
+    assert.ok(api.consultas.includes("Solve(f_1'(x) = 0, x)"));
+
+    const [linea] = lineasDeExtremos(informe);
+
+    assert.equal(typeof linea, "object");
+    assert.match(linea.latex, /\\text\{Extremos en \}/);
+    assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
+    assert.equal(linea.texto, "Extremos en x = k_{1} π + 1 / 2 π.");
+});
+
+test("un punto crítico numérico no se añade como extremo (puede ser inflexión)", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1)": "{}",
+        "Solve(f_1'(x) = 0, x)": "{x = 0}"
+    });
+
+    const informe = analizarExtremos(api, crearFuncionNormal("x^3"));
+
+    assert.equal(informe.estado, "sin-extremos");
+    assert.deepEqual(informe.extremos, []);
+});
