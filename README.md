@@ -3,7 +3,7 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS) y sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura) implementadas, con **286 pruebas en verde**. Pendiente: confirmación en el dispositivo de 3.3, 3.4 y 4.1–4.4, el dibujo de puntos 4.5 (opcional) y la condición de dominio con parámetros (13.7). Ver §13.8 y §14.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS) y sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura) implementadas; 4.5 (dibujo de puntos) implementada pero **desactivada a la espera de una nueva idea**. **291 pruebas en verde**. Pendiente: confirmación en el dispositivo de 3.3, 3.4 y 4.1–4.4, y la condición de dominio con parámetros (13.7). Ver §13.8 y §14.
 
 ## 1. Descripción del proyecto
 
@@ -115,6 +115,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Gestiona el espacio ocupado por GeoGebra.
 - Distribuye la vista gráfica en dos columnas en escritorio y, en pantallas estrechas (≤ 900 px), deja el panel como un cajón inferior que **se superpone** a la gráfica (no la redimensiona): plegado muestra solo su cabecera y, al pulsar «Ver», se despliega hasta el 48 % del alto para dejar más gráfica visible.
 - Usa `100dvh` y `env(safe-area-inset-*)` para adaptarse al navegador móvil (barra de URL, notch y barra inferior) y objetivos táctiles de 44 px en dispositivos de puntero grueso.
+- Unifica la tipografía del panel de análisis: todas las líneas del resultado (`.analysis-line`) usan la familia de TeX (`KaTeX_Main`) **y la misma talla** —se neutraliza el escalado `1.21em` de KaTeX con `.analysis-line .katex { font-size: 1em }`—, de modo que el texto llano y las fórmulas se ven con la misma letra y el mismo tamaño; el título del panel conserva su estilo.
 
 ### 4.2. Carpeta app/src/
 
@@ -172,6 +173,7 @@ Puente con la API oficial de GeoGebra:
 - `deslizadores.js`: creación de los deslizadores con su rango, su paso y su valor inicial, y lectura de sus valores actuales (`getValue`, con respaldo en el XML) para el panel de análisis.
 - `extremos.js`: marcadores de los extremos de cada tramo, con punto relleno si están incluidos y círculo hueco si no (con un punto blanco debajo para que la curva no se vea a través del agujero), evaluando la expresión del propio tramo; las fronteras interiores donde los dos tramos coinciden en valor no se marcan.
 - `asintotas.js`: dibuja las asíntotas finitas de f_1 como rectas nativas (`x = ...`, `y = ...`, `y = m·x + b`) en granate oscuro, con trazo discontinuo, capa 2, fijas y con el valor como rótulo (`setCaption` + `setLabelStyle(3)`). Antes de cada redibujado elimina las rectas anteriores. Las familias infinitas, como las verticales de `tan(x)`, no se dibujan; el panel las sigue mostrando como texto.
+- `puntos.js`: dibuja los puntos del análisis (extremos, puntos de inflexión y cortes con los ejes) como puntos nativos rellenos, con color por tipo, rótulo oculto y fijos; elimina los de la ejecución anterior antes de redibujar. Traduce el texto del CAS con `interpretarTextoCAS` + `textoGeoGebra` y omite lo que no se puede traducir (familias con `k`, «?»).
 - `cas.js`: encendido del CAS una sola vez (con `api.setPerspective("C")` y vuelta a `"G"`) y envío de expresiones al CAS, clasificando la respuesta como `ok`, `indeterminado`, `no-disponible` o `error`. No decide qué preguntar. El encendido se comparte entre llamadas concurrentes, espera hasta 5 s y el panel reintenta una vez en el primer arranque si el applet aún no ha habilitado la vista CAS.
 - Los objetos internos que son puntos llevan nombre con inicial mayúscula (`P_…`): GeoGebra interpreta un par de coordenadas asignado a un nombre en minúscula como un **vector**, y entonces comandos como `SetPointStyle` lo rechazan.
 
@@ -687,7 +689,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - El encendido del CAS se comparte entre llamadas, espera hasta 5 s y el primer análisis reintenta una vez.
 - 3.4: panel definitivo. La presentación del dominio se ha extraído a `app/src/presentacion/dominio.js` (función pura, probada con API falsa), con los textos y estados unificados (incluido el estado `parcial` y el mensaje de error «Dominio: error al consultar el CAS.»). El renderizado de KaTeX sigue en `app.js`, que sólo pinta los informes.
 
-**Estado de pruebas:** `npm test` en verde con **286 pruebas**. Caché de la aplicación: `?v=20260612e`.
+**Estado de pruebas:** `npm test` en verde con **291 pruebas**. Caché de la aplicación: `?v=20260612h`.
 
 **Pendiente de confirmación del usuario**
 
@@ -747,6 +749,7 @@ No existe un comando directo de monotonía ni de concavidad por intervalos: se o
 | 4.2 | Extremos: `Extremum(f_1)` y clasificación máximo/mínimo con `f_1''`. | `x^3/3 - x`. |
 | 4.3 | Monotonía: intervalos de crecimiento y decrecimiento con el signo de `f_1'`. | `x^3/3 - x`, `(x^2+1)/x`. |
 | 4.4 | Curvatura: concavidad con el signo de `f_1''` y puntos de inflexión con `InflectionPoint`. | `x^3/3 - x`, `atan(x)`. |
+| 4.5 | Dibujo de los puntos del análisis (extremos, inflexión y cortes) en la vista gráfica. Implementado y **desactivado** a la espera de una nueva idea. | `x^3/3 - x`, `x^2 - 1`, `2x + 1`. |
 
 ### 14.3. Estado
 
@@ -768,8 +771,9 @@ No existe un comando directo de monotonía ni de concavidad por intervalos: se o
   - `app/src/analisis/curvatura.js`: `Solve(f_1''(x) > 0, x)` / `< 0` e `InflectionPoint(f_1)`; reutiliza `normalizarPuntos`.
   - `app/src/presentacion/curvatura.js`: concavidades (KaTeX, igual que la monotonía) y una línea por punto de inflexión.
   - Integración en `app/app.js` (tras la monotonía) y pruebas `pruebas/curvatura.test.js` (6 casos con API falsa).
-- **Pendiente de confirmación del usuario:** probar 4.1–4.4 en el dispositivo con `x^2 - 1`, `1/x`, `tan(x)`, `sqrt(x)`, `x^3/3 - x`, `atan(x)` y una función a trozos; comprobar el formato real de `Extremum(f_1)`, `f_1''(x0) > 0`, `Solve(f_1'(x) > 0, x)`, `Solve(f_1''(x) > 0, x)` e `InflectionPoint(f_1)`.
-- **Siguientes pasos:** 4.5 opcional (dibujar extremos, inflexiones y cortes como puntos en la vista gráfica) y la condición de dominio con parámetros (13.7).
+- **4.5 implementada pero DESACTIVADA temporalmente** (dibujo de puntos): se conservan `app/src/geogebra/puntos.js` y `pruebas/puntosDibujo.test.js` (5 casos), pero `app/app.js` ya no llama a `dibujarPuntos`; los puntos no se dibujan a la espera de una nueva idea. Los envoltorios de cortes/extremos/curvatura siguen devolviendo `{ informe, lineas }` para poder reactivarlo.
+- **Pendiente de confirmación del usuario:** probar 4.1–4.4 en el dispositivo con `x^2 - 1`, `1/x`, `tan(x)`, `sqrt(x)`, `x^3/3 - x`, `atan(x)` y una función a trozos; comprobar el formato real del CAS.
+- **Siguiente paso:** la condición de dominio con parámetros (13.7).
 
 **Archivos clave de 4.1:** `app/src/analisis/cortes.js`, `app/src/presentacion/cortes.js`, `app/app.js` y `pruebas/cortes.test.js`.
 
@@ -778,3 +782,5 @@ No existe un comando directo de monotonía ni de concavidad por intervalos: se o
 **Archivos clave de 4.3:** `app/src/analisis/monotonia.js`, `app/src/presentacion/monotonia.js`, `app/app.js` y `pruebas/monotonia.test.js`.
 
 **Archivos clave de 4.4:** `app/src/analisis/curvatura.js`, `app/src/presentacion/curvatura.js`, `app/app.js` y `pruebas/curvatura.test.js`.
+
+**Archivos clave de 4.5:** `app/src/geogebra/puntos.js`, `app/app.js` y `pruebas/puntosDibujo.test.js`.

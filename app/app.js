@@ -1148,34 +1148,34 @@ function lineasDeFronterasSeguras(api, modelo, unidadAngular) {
 }
 
 /**
- * Calcula los cortes con los ejes y los convierte en líneas del panel. Un fallo
+ * Analiza los cortes con los ejes y devuelve el informe y sus líneas. Un fallo
  * no debe vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function lineasDeCortesSeguras(api, modelo) {
+function analizarCortesSeguro(api, modelo) {
     try {
         const informe = analizarCortes(api, modelo, { id: 1 });
 
-        return lineasDeCortes(informe);
+        return { informe, lineas: lineasDeCortes(informe) };
     } catch (error) {
         console.error("No se pudieron analizar los cortes con los ejes:", error);
 
-        return ["Cortes: error al consultar el CAS."];
+        return { informe: null, lineas: ["Cortes: error al consultar el CAS."] };
     }
 }
 
 /**
- * Calcula los extremos y los convierte en líneas del panel. Un fallo no debe
+ * Analiza los extremos y devuelve el informe y sus líneas. Un fallo no debe
  * vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function lineasDeExtremosSeguras(api, modelo) {
+function analizarExtremosSeguro(api, modelo) {
     try {
         const informe = analizarExtremos(api, modelo, { id: 1 });
 
-        return lineasDeExtremos(informe);
+        return { informe, lineas: lineasDeExtremos(informe) };
     } catch (error) {
         console.error("No se pudieron analizar los extremos:", error);
 
-        return ["Extremos: error al consultar el CAS."];
+        return { informe: null, lineas: ["Extremos: error al consultar el CAS."] };
     }
 }
 
@@ -1196,18 +1196,18 @@ function lineasDeMonotoniaSeguras(api, modelo) {
 }
 
 /**
- * Calcula la curvatura y la convierte en líneas del panel. Un fallo no debe
+ * Analiza la curvatura y devuelve el informe y sus líneas. Un fallo no debe
  * vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function lineasDeCurvaturaSeguras(api, modelo) {
+function analizarCurvaturaSeguro(api, modelo) {
     try {
         const informe = analizarCurvatura(api, modelo, { id: 1 });
 
-        return lineasDeCurvatura(informe);
+        return { informe, lineas: lineasDeCurvatura(informe) };
     } catch (error) {
         console.error("No se pudo analizar la curvatura:", error);
 
-        return ["Curvatura: error al consultar el CAS."];
+        return { informe: null, lineas: ["Curvatura: error al consultar el CAS."] };
     }
 }
 
@@ -1275,19 +1275,19 @@ function refrescarAnalisis() {
             unidadAngularPanel,
             informe
         );
-        const lineasCortes = lineasDeCortesSeguras(api, modelo);
-        const lineasExtremos = lineasDeExtremosSeguras(api, modelo);
+        const cortes = analizarCortesSeguro(api, modelo);
+        const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
-        const lineasCurvatura = lineasDeCurvaturaSeguras(api, modelo);
+        const curvatura = analizarCurvaturaSeguro(api, modelo);
 
         mostrarAnalisis(
             [
                 ...lineasDeParametros(valores, faltantes),
                 ...lineasDeDominio(informe),
-                ...lineasCortes,
-                ...lineasExtremos,
+                ...cortes.lineas,
+                ...extremos.lineas,
                 ...lineasMonotonia,
-                ...lineasCurvatura,
+                ...curvatura.lineas,
                 ...lineasFronteras,
                 ...lineasAsintotas
             ],
@@ -1367,10 +1367,10 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             unidadAngular,
             informe
         );
-        const lineasCortes = lineasDeCortesSeguras(api, modelo);
-        const lineasExtremos = lineasDeExtremosSeguras(api, modelo);
+        const cortes = analizarCortesSeguro(api, modelo);
+        const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
-        const lineasCurvatura = lineasDeCurvaturaSeguras(api, modelo);
+        const curvatura = analizarCurvaturaSeguro(api, modelo);
 
         console.log("Análisis del dominio:", informe);
 
@@ -1382,10 +1382,10 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             [
                 ...lineasParametros,
                 ...lineasDeDominio(informe),
-                ...lineasCortes,
-                ...lineasExtremos,
+                ...cortes.lineas,
+                ...extremos.lineas,
                 ...lineasMonotonia,
-                ...lineasCurvatura,
+                ...curvatura.lineas,
                 ...lineasFronteras,
                 ...lineasAsintotas
             ],
