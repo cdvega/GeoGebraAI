@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { latexDeConjunto } from "../app/src/presentacion/latexConjunto.js";
+import {
+    latexDeConjunto,
+    latexDeValorCAS
+} from "../app/src/presentacion/latexConjunto.js";
 
 test("escribe los tres tipos de conjunto", () => {
     assert.equal(latexDeConjunto({ tipo: "recta", exclusiones: [] }), "\\mathbb{R}");
@@ -45,6 +48,24 @@ test("excluye el parámetro entero con k ∈ ℤ", () => {
     assert.equal(
         latex,
         "\\mathbb{R} \\setminus \\left\\{k\\,\\pi + \\frac{1}{2}\\,\\pi, k \\in \\mathbb{Z}\\right\\}"
+    );
+});
+
+test("con la familia ya ordenada, el valor va delante de kπ", () => {
+    // Es el texto que produce `analisis/conjuntos.js` (`ordenarFamilia`).
+    const latex = latexDeConjunto({
+        tipo: "recta",
+        exclusiones: ["1 / 2 π + k_{1} π"]
+    });
+
+    assert.equal(
+        latex,
+        "\\mathbb{R} \\setminus \\left\\{\\frac{1}{2}\\,\\pi + k\\,\\pi, k \\in \\mathbb{Z}\\right\\}"
+    );
+
+    assert.equal(
+        latexDeValorCAS("1 / 2 π + k_{1} π", { conParametros: true }),
+        "\\frac{1}{2}\\,\\pi + k\\,\\pi, k \\in \\mathbb{Z}"
     );
 });
 

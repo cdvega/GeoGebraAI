@@ -11,6 +11,12 @@ import { VARIABLE } from "../matematicas/index.js";
 
 const OPERADORES = new Set(["<", ">", "≤", "≥", "="]);
 
+/**
+ * Parámetro entero interno que el CAS usa en las familias: `k_{1}`, `k_{2}` o
+ * `k` (con `_` el límite de palabra no sirve, porque `_` cuenta como letra).
+ */
+const PARAMETRO_ENTERO = /k_\{[^}]*\}|\bk\b/;
+
 const INVERTIDOS = Object.freeze({
     "<": ">",
     ">": "<",
@@ -74,6 +80,26 @@ function conUnLado(operador, valor) {
 }
 
 /**
+ * Copia el intervalo con los valores del CAS en el orden de presentación
+ * (`ordenarFamilia`): también las cotas pueden ser una familia
+ * (`x > k_{1} π + 1 / 2 π`).
+ */
+function conValoresOrdenados(intervalo) {
+    const extremo = cota => (cota === null || cota === undefined
+        ? cota
+        : { ...cota, valor: ordenarFamilia(cota.valor) });
+
+    return {
+        ...intervalo,
+        punto: intervalo.punto === null || intervalo.punto === undefined
+            ? intervalo.punto
+            : ordenarFamilia(intervalo.punto),
+        inferior: extremo(intervalo.inferior),
+        superior: extremo(intervalo.superior)
+    };
+}
+
+/**
  * Interpreta una condición del CAS como intervalo.
  *
  *   "x < 1"       → (-∞, 1)
@@ -100,11 +126,13 @@ export function interpretarCondicion(texto) {
 
     if (izquierda && !derecha) {
         // "expresión operador x": se invierte el operador.
-        return conUnLado(INVERTIDOS[izquierda.operador], izquierda.valor);
+        return conValoresOrdenados(
+            conUnLado(INVERTIDOS[izquierda.operador], izquierda.valor)
+        );
     }
 
     if (!izquierda && derecha) {
-        return conUnLado(derecha.operador, derecha.valor);
+        return conValoresOrdenados(conUnLado(derecha.operador, derecha.valor));
     }
 
     if (izquierda && derecha) {
@@ -112,7 +140,7 @@ export function interpretarCondicion(texto) {
             return null;
         }
 
-        return {
+        return conValoresOrdenados({
             punto: null,
             inferior: {
                 valor: izquierda.valor,
@@ -122,21 +150,105 @@ export function interpretarCondicion(texto) {
                 valor: derecha.valor,
                 incluido: derecha.operador === "≤"
             }
-        };
+        });
     }
 
     return null;
 }
 
 /**
+ * Términos de una suma del CAS, con su signo y respetando los paréntesis.
+ *
+ *   "k_{1} π + 1 / 2 π" → [{ +, "k_{1} π" }, { +, "1 / 2 π" }]
+ */
+function terminosDeSuma(texto) {
+    const terminos = [];
+    let profundidad = 0;
+    let actual = "";
+    let signo = "+";
+
+    for (const caracter of texto) {
+        if ("{([".includes(caracter)) {
+            profundidad += 1;
+        }
+
+        if ("})]".includes(caracter)) {
+            profundidad -= 1;
+        }
+
+        if (profundidad === 0 && (caracter === "+" || caracter === "-")) {
+            terminos.push({ signo, texto: actual.trim() });
+            signo = caracter;
+            actual = "";
+            continue;
+        }
+
+        actual += caracter;
+    }
+
+    terminos.push({ signo, texto: actual.trim() });
+
+    return terminos.filter(termino => termino.texto !== "");
+}
+
+/**
+ * Escribe el parámetro entero de una familia al final:
+ *
+ *   "k_{1} π + 1 / 2 π"  → "1 / 2 π + k_{1} π"
+ *   "2 k_{1} π - π / 6"  → "-π / 6 + 2 k_{1} π"
+ *
+ * Es la forma habitual de escribir una familia de soluciones (solución
+ * particular + periodo), así que el panel muestra `π/2 + kπ` en lugar de
+ * `kπ + π/2`. Solo reordena la suma: no calcula, no simplifica y deja intacto
+ * lo que no es una familia (un producto como `π (2 k_{1} + 1)` no se toca).
+ */
+export function ordenarFamilia(texto) {
+    const valor = String(texto ?? "").trim();
+
+    if (!PARAMETRO_ENTERO.test(valor)) {
+        return valor;
+    }
+
+    const terminos = terminosDeSuma(valor);
+
+    if (terminos.length < 2) {
+        return valor;
+    }
+
+    const constantes = terminos.filter(termino => !PARAMETRO_ENTERO.test(termino.texto));
+    const parametros = terminos.filter(termino => PARAMETRO_ENTERO.test(termino.texto));
+
+    if (constantes.length === 0 || parametros.length === 0) {
+        return valor;
+    }
+
+    const partes = constantes.map((termino, indice) => {
+        if (indice === 0) {
+            return `${termino.signo === "-" ? "-" : ""}${termino.texto}`;
+        }
+
+        return `${termino.signo} ${termino.texto}`;
+    });
+
+    parametros.forEach(termino => {
+        partes.push(`${termino.signo} ${termino.texto}`);
+    });
+
+    return partes.join(" ");
+}
+
+/**
  * Devuelve el valor de una solución de ecuación: "x = k_{1} π" → "k_{1} π".
+ * El parámetro entero de una familia se escribe al final (`ordenarFamilia`).
  */
 export function valorDeSolucion(condicion) {
     const separador = condicion.indexOf("=");
 
-    return separador === -1
+    const valor = separador === -1
         ? condicion.trim()
         : condicion.slice(separador + 1).trim();
+
+    return ordenarFamilia(valor);
 }
 
 function formatearIntervalo(intervalo) {

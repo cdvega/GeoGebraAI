@@ -3,7 +3,7 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), sub-etapas 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (etapa 5), los **agujeros** de las discontinuidades evitables, la comprobación de **condiciones con parámetros en el dominio** (13.7) y el **periodo** de funciones periódicas (etapa 7) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **318 pruebas en verde**. Pendiente: confirmación en el dispositivo y tipografía del panel. Ver §13.8 y §14–§17.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (5, incluidas las **funciones periódicas** acotadas y con asíntotas), los **agujeros** (6), las **condiciones con parámetros en el dominio** (13.7) y el **periodo** (7, con verificación de candidatos) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **337 pruebas en verde**; caché `?v=20260612z`. El **periodo está confirmado** en el dispositivo (`sen(x)=2π`, `sen(3x)=2π/3`, `tan(x)=π`) y se han retirado los logs de diagnóstico. Ver §13.8 y §14–§17.
 
 ## 1. Descripción del proyecto
 
@@ -185,17 +185,17 @@ La conversión angular es necesaria porque la API no ofrece un método documenta
 Contiene las consultas de análisis delegadas en GeoGebra:
 
 - `condiciones.js`: traduce las restricciones del motor a condiciones para el CAS (inclusiones, exclusiones de la tangente, condiciones sobre parámetros y restricciones imposibles), reutilizando `textoGeoGebra` con la misma unidad angular que el dibujo. También convierte las cotas de cada tramo (`x ≥ 0`, `x < 2`) en condiciones.
-- `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos. El CAS resuelve los parámetros con el valor vigente de cada deslizador, así que el panel puede repetir la consulta cuando cambian. También comprueba las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`): si el CAS las resuelve como `false`, la función no está definida en ningún punto y el dominio queda vacío.
+- `dominio.js`: decide qué preguntar y en qué orden (en las funciones normales, una sola consulta con todas las inclusiones unidas por `∧`; en las funciones a trozos, una consulta por tramo con su intervalo declarado y las restricciones de su expresión), normaliza el conjunto devuelto, une los resultados de los tramos y produce el informe del dominio, incluida la notación de intervalos. El CAS resuelve los parámetros con el valor vigente de cada deslizador, así que el panel puede repetir la consulta cuando cambian. También comprueba las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`): si el CAS las resuelve como `false`, la función no está definida en ningún punto y el dominio queda vacío. Conserva además la condición que produce cada exclusión (`cos(x) = 0`), que necesita el recorrido de las periódicas con asíntotas.
 - `fronteras.js`: límites laterales y discontinuidades en las fronteras interiores de los tramos. Decide qué preguntar al CAS (`LimitBelow`, `LimitAbove` y el valor de f_1 en la frontera) y clasifica salto, discontinuidad evitable, asíntota vertical, continua o indeterminada. No calcula nada por su cuenta.
 - `limites.js`: interpreta las respuestas del CAS para los límites (número, fracción, expresión exacta, `∞`/`-∞` o `?`) y compara resultados. Lo comparten `fronteras.js` y `asintotas.js`; no calcula.
 - `asintotas.js`: decide qué preguntar para las asíntotas de f_1. Usa `Asymptote(<expresión>)` para las verticales de las funciones normales, las exclusiones exactas del dominio para `tan(x)`, `Limit(f_1, ±∞)` para las horizontales y `Limit(f_1 / x, ±∞)`/`Limit(f_1 - m·x, ±∞)` para las oblicuas. `Simplify(f_1 - recta) = 0` evita presentar una función lineal o constante como su propia asíntota. No consulta un lado del infinito que queda fuera del dominio (`ln(x)` no consulta `-∞`) y un límite `?` en un lado del dominio significa «sin asíntota horizontal/oblicua», no un fallo. No calcula por su cuenta.
-- `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación.
+- `conjuntos.js`: escribe las condiciones resueltas en notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto del CAS no encaja, devuelve `null` y el panel muestra las condiciones originales, sin inventar notación. Ordena además las **familias** para escribirlas como es habitual, con la solución particular delante y el periodo detrás (`k_{1} π + 1 / 2 π` → `1 / 2 π + k_{1} π`, que el panel dibuja `π/2 + kπ`): `ordenarFamilia` reordena la suma, tanto en los valores de una solución (`valorDeSolucion`) como en las cotas de un intervalo, sin calcular ni simplificar.
 - `cortes.js`: decide qué preguntar para los cortes con los ejes: `Solve(f_1(x) = 0, x)` para las raíces reales y `f_1(0)` para el corte con el eje y. Clasifica la respuesta por partes (`ok`, `indeterminado`, `no-disponible`, `error`) y la resume en `ok`, `parcial`, `sin-cortes`, `no-disponible` o `error`. No resuelve nada.
 - `puntos.js`: interpreta las listas de puntos que devuelve el CAS (`{(-1, 2), (1, -2)}`) sin calcular nada; conserva como texto crudo lo que no tenga forma de punto. Lo comparten el análisis de extremos y el de puntos de inflexión.
 - `extremos.js`: decide qué preguntar para los extremos (`Extremum(f_1)`) y los clasifica como máximo o mínimo por el signo de la segunda derivada (`f_1''(x0) > 0` / `< 0`); si el CAS no lo decide, el extremo queda sin clasificar. En funciones periódicas, donde `Extremum` suele venir vacío, recurre a `Solve(f_1'(x) = 0, x)` y presenta los puntos críticos en familia (`x = …, k ∈ ℤ`). No calcula derivadas por su cuenta.
 - `monotonia.js`: decide qué preguntar para la monotonía (`Solve(f_1'(x) > 0, x)` y `< 0`) y normaliza la respuesta con el mismo formato que el dominio. Un fallo en un lado no vacía el otro. No calcula derivadas por su cuenta.
 - `curvatura.js`: decide qué preguntar para la curvatura (`Solve(f_1''(x) > 0, x)` y `< 0` para la concavidad, e `InflectionPoint(f_1)` para los puntos de inflexión, reutilizando el parser de puntos). Un fallo en una parte no vacía las demás. No calcula derivadas por su cuenta.
-- `recorrido.js`: calcula el recorrido (imagen) de forma rigurosa: sobre cada intervalo del dominio, la imagen es el intervalo entre el ínfimo y el supremo de f (límites en los extremos con `Limit`/`LimitAbove`/`LimitBelow` + valores de los extremos interiores), y el recorrido es su unión. Cierra o abre cada extremo según se alcance; si un valor es simbólico o falta, el recorrido queda «parcial/indeterminado». Las funciones a trozos quedan indeterminadas por ahora, y las periódicas/oscilantes (sin límite en ±∞) se muestran como «no calculable (función periódica u oscilante)».
+- `recorrido.js`: calcula el recorrido (imagen) de forma rigurosa: sobre cada intervalo del dominio, la imagen es el intervalo entre el ínfimo y el supremo de f (límites en los extremos con `Limit`/`LimitAbove`/`LimitBelow` + valores de los extremos interiores), y el recorrido es su unión. Cierra o abre cada extremo según se alcance; si un valor es simbólico o falta, el recorrido queda «parcial/indeterminado». **Funciones periódicas:** como no hay límite en ±∞, con el periodo `T` la imagen de f en ℝ es la de una vuelta `[0, T]`, donde f es continua y acotada, así que el recorrido es el cerrado `[m, M]` de sus extremos: se piden al CAS las ordenadas de `Extremum(f_1, 0, T)` (con `Assume(0 < x < T, Extremum(f_1))` como respaldo), el valor `f_1(0)` (extremos del borde) y las cotas de `Min`/`Max` de intervalo, y `m` y `M` se eligen con `Min({…})`/`Max({…})`, que comparan valores exactos sin aproximarlos. Las funciones a trozos quedan indeterminadas por ahora, y las periódicas **con discontinuidades** (`tan(x)`) o con dominio restringido también, porque su imagen no se acota con una sola vuelta.
 - `agujeros.js`: detecta las discontinuidades evitables de una función normal. Toma los puntos excluidos aislados del dominio y pregunta `LimitBelow`/`LimitAbove`; si ambos límites son finitos e iguales hay agujero (asíntota vertical y salto se descartan). No se aplica a las funciones a trozos (sus huecos ya los marca `geogebra/extremos.js`).
 - `periodo.js`: calcula el periodo fundamental con la ecuación funcional `Solve(f_1(x + T) = f_1(x), T)`; toma el generador positivo de la familia (`T = 2kπ` → `2π`) y descarta lo que dependa de `x` o sea trivial. Degrada a «indeterminado»/«no periódica» sin inventar. No calcula por su cuenta.
 
@@ -342,7 +342,7 @@ Al representar funciones, el recorrido es:
 4. Se crean los deslizadores de los parámetros.
 5. Se define una función de GeoGebra por cada modelo: `f_1(x) = ...`, `f_2(x) = ...`.
 6. GeoGebra dibuja las funciones.
-7. `app.js` pide al CAS el dominio de la función 1 (`Solve`), las asíntotas (`Asymptote`, `Limit` y `Simplify`) y, en las funciones a trozos, los límites laterales de cada frontera interior (`LimitBelow`/`LimitAbove`); las asíntotas finitas se dibujan como rectas granates discontinuas con su rótulo y todo se muestra en el panel lateral. Un fallo del CAS deja sin datos la parte afectada y no afecta al dibujo.
+7. `app.js` pide al CAS el dominio de la función 1 (`Solve`), las asíntotas (`Asymptote`, `Limit` y `Simplify`) y, en las funciones a trozos, los límites laterales de cada frontera interior (`LimitBelow`/`LimitAbove`); las asíntotas finitas se dibujan como rectas granates discontinuas con su rótulo y todo se muestra en el panel lateral. El **periodo** se consulta antes que el recorrido, porque el recorrido de una función periódica se calcula sobre una vuelta. Un fallo del CAS deja sin datos la parte afectada y no afecta al dibujo.
 
 El motor matemático no dibuja y GeoGebra no interpreta la sintaxis escrita por el usuario. El dominio resuelto, las discontinuidades de las fronteras de los trozos y las asíntotas se delegan en el CAS de GeoGebra.
 
@@ -459,6 +459,14 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `x = 0`, `y = 4` y `y = (m) * x + (b)` crean rectas nativas con etiqueta propia. `evalCommandGetLabels` devuelve sus nombres (`ec1`, `f`, `g`…). | El dibujo usa ecuaciones implícitas, no puntos auxiliares, y guarda los nombres para poder borrarlas al redibujar. |
 | `setColor(obj, 128, 0, 32)`, `setLineStyle(obj, 1)`, `setLineThickness(obj, 2)` y `setLayer(obj, 2)` dejan la recta granate oscuro, discontinua, fina y por encima de la cuadrícula. | Las asíntotas se distinguen de las funciones y de los ejes. |
 | `setCaption(obj, "x = 0")`, `setLabelVisible(obj, true)` y `setLabelStyle(obj, 3)` muestran el valor como rótulo; `setFixed(obj, true, false)` evita arrastrarla. | Las etiquetas `x = 0`, `y = 4`, `y = x` y `y = π/2` coinciden con el panel. |
+| `Extremum(f_1)` devuelve `{}` en una función periódica (`sen(x)`), como ya se suponía; en cambio `Extremum(f_1, 0, 2*pi)` devuelve los extremos **exactos** del intervalo: `{(π / 2, 1), (3π / 2, -1)}`. La ayuda del comando solo advierte de que es numérico en la vista de álgebra, no en el CAS. | El recorrido de una periódica se apoya en esa consulta. Como el intervalo es abierto, los extremos del borde se añaden con `f_1(0)` (es el caso del máximo de `cos(x)` en 0). |
+| `Assume(0 < x < 2 π, Extremum(f_1))` devuelve el mismo resultado exacto y acepta `2*pi` y `2 π` indistintamente. Emite el aviso interno de Giac `ggbextremumfun, ggbextvar declared as global variable(s)`, sin efecto sobre el resultado. | Es el respaldo cuando `Extremum` con intervalo viniera vacío. |
+| `Min(f_1, 0, 2*pi)` → `(3π / 2, -1)` y `Max(f_1, 0, 2*pi)` → `(π / 2, 1)`: exactos y correctos aunque la función tenga máximo **y** mínimo en el intervalo (la ayuda del comando avisa de que solo admite un extremo local). | Sirven de respaldo de las cotas cuando `Extremum` no devuelve puntos; en ese caso el recorrido se marca «parcial». |
+| `Min({1, -1, 0})` → `-1` y `Max({sqrt(3), 1})` → `sqrt(3)`: ordenan valores exactos, también los simbólicos. | El recorrido elige sus cotas con esas dos consultas, sin aproximar ni comparar en JavaScript. |
+| `Simplify((1) < (sqrt(3)))` devuelve `1` (no `true`) y `N(sqrt(3))` devuelve `N sqrt(3)` (no existe evaluación numérica con ese nombre). | No se usan comparaciones booleanas ni aproximaciones para ordenar: solo `Min`/`Max` sobre la lista de candidatos (y, si fallara, la ordenación numérica cuando todos los valores son números). |
+| `Solve((cos(x) = 0) ∧ (0 < x < π), x)` → `{x = 1 / 2 π}`: la conjunción con la ventana devuelve **los puntos** de un periodo, no la familia `{x = k₁ π + 1/2 π}`. | Así localiza el recorrido de una periódica con asíntotas los polos dentro de una vuelta (`tan`, `tan(kx)`, `tan²`). |
+| La misma consulta escrita `Solve(cos(x) = 0 ∧ 0 <= x <= pi, x)` devuelve la **familia** e ignora la ventana. | Hay que escribir cada condición entre paréntesis, con `∧` y con el símbolo `π`; el texto en ASCII (`<=`, `pi`) no acota. |
+| `LimitBelow(f_1, (π / 2))` → `∞` y `LimitAbove(f_1, (π / 2))` → `-∞` con `f_1 = tan(x)`; el punto simbólico funciona con y sin paréntesis. | La imagen de una vuelta de `tan(x)` es `[0, +∞) ∪ (−∞, 0] = ℝ`: la unión de los dos trozos que separa el polo. |
 
 La configuración de vistas se hace con la opción `perspective` del applet (`"G"` equivale al comando `SetPerspective`).
 
@@ -698,16 +706,20 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - 3.4: panel definitivo. La presentación del dominio se ha extraído a `app/src/presentacion/dominio.js` (función pura, probada con API falsa), con los textos y estados unificados (incluido el estado `parcial` y el mensaje de error «Dominio: error al consultar el CAS.»). El renderizado de KaTeX sigue en `app.js`, que sólo pinta los informes.
 - 13.7: el dominio comprueba las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`, denominadores parámetro). Se conservan completas en `condiciones.js` y, si el CAS responde `false` con el valor del deslizador, el dominio queda vacío (∅).
 
-**Estado de pruebas:** `npm test` en verde con **318 pruebas**. Caché de la aplicación: `?v=20260612o`.
+**Estado de pruebas:** `npm test` en verde con **337 pruebas**. Caché de la aplicación: `?v=20260612z`.
 
 **Pendiente de confirmación del usuario**
 
 - Probar 3.3 en el dispositivo real con `ln(x)`, `1/x`, `(x^2 + 1)/x`, `atan(x)`, `1/(x - 1) + 2` y `tan(x)`, y exportar un `.ggb` para comprobar que conserva las rectas de las asíntotas, sus rótulos y sus estilos.
 - Probar 4.1–4.4 con las funciones de referencia y comprobar el formato real del CAS (`Extremum`, `f_1''`, `Solve` de derivadas, `InflectionPoint`); anotarlo en §6.3.
 - Revisar visualmente el panel definitivo (3.4) en escritorio y móvil.
+- **Periodo (7):** **confirmado** en el dispositivo (`sen(x)`→`2π`, `sen(3x)`→`2π/3`, `tan(x)`→`π`); los `console.log("PERIODO-DBG", …)` de diagnóstico ya se han eliminado.
+- **Recorrido de las periódicas (5b y 5c):** confirmar en el navegador `sen(x)` → `[−1, 1]`, `cos(x)` → `[−1, 1]`, `2·sen(x) + 1` → `[−1, 3]`, `sen(3x)` (periodo `2π/3`) → `[−1, 1]`, `sen(x)^2` → `[0, 1]`, `a·sen(x)` con el deslizador, `tan(x)` → `ℝ`, `tan(2x)` → `ℝ` (ventana con periodo fraccionario) y `tan(x)^2` → `[0, +∞)`; y que `sin(1/x)` y `1/sen(x)` siguen sin ser calculables.
 
 **Siguientes pasos**
 
+- **5c (periódicas con asíntotas):** probar en el dispositivo; si `tan(2x)` no encontrara el polo en `π/4`, revisar la forma de la ventana con periodo fraccionario y anotarlo en §6.3.
+- **5d (pendiente):** recorrido de las periódicas cuyo dominio llega como inclusión dentro de un periodo (`1/sen(x)`, `cot(x)`).
 - **4.5 (desactivado):** reactivar el dibujo de puntos cuando se acuerde la nueva idea.
 
 **Limitaciones conocidas**
@@ -720,10 +732,10 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 
 **Para retomar en un chat nuevo**
 
-1. Leer los apartados 13.3, 13.7 y 13.8.
-2. Ejecutar `npm test`.
-3. Abrir la aplicación con Live Server, comprobar 3.3 y confirmar el `.ggb`.
-4. Comprobar 3.3–3.4, 4.1–4.4, el recorrido (5) y los agujeros (6) sin reabrir funcionalidades ya verificadas y anotar los formatos reales del CAS en §6.3.
+1. Leer los apartados 13.8 y 14–17 (este documento describe el estado real).
+2. Ejecutar `npm test` (debe dar **337 en verde**).
+3. Abrir con Live Server y revisar el resto (asíntotas + `.ggb`, recorrido, agujeros); el **periodo ya está confirmado** en el dispositivo.
+4. Revisar el resto (asíntotas + `.ggb`, recorrido, agujeros) sin reabrir lo ya verificado y anotar cualquier formato real del CAS en §6.3.
 
 **Archivos clave de 3.3:** `app/src/analisis/asintotas.js`, `app/src/geogebra/asintotas.js`, `app/src/presentacion/asintotas.js`, `app/src/presentacion/latexConjunto.js`, `app/src/geogebra/cas.js`, `app/app.js`, `pruebas/asintotas.test.js` y `pruebas/asintotasDibujo.test.js`.
 
@@ -803,15 +815,32 @@ GeoGebra no tiene comando de recorrido. Se calcula de forma **rigurosa** a parti
 
 La **unión** de las imágenes de todos los intervalos de dominio es el recorrido. Cada extremo se **cierra** si el valor se alcanza (extremo interior, o extremo del dominio incluido con `f(a)` igual al límite) y se **abre** si es `±∞`, una asíntota o un valor no alcanzado. Si un límite o valor es simbólico (no ordenable) o falta, el recorrido queda **«parcial/indeterminado»**; nunca se inventa.
 
+**Funciones periódicas (5b).** En una periódica no existe `Limit(f_1, ±∞)`, pero con el **periodo** `T` (etapa 7) la imagen de `f` en ℝ coincide con la de una vuelta `[0, T]`, y allí `f` es continua y acotada: el recorrido es el intervalo **cerrado** `[m, M]`. Las cotas se piden al CAS, no se calculan aquí:
+
+- ordenadas de `Extremum(f_1, 0, T)`, con `Assume(0 < x < T, Extremum(f_1))` como respaldo (el intervalo es abierto, así que la abscisa puede ser simbólica y solo se usa la ordenada);
+- `f_1(0)`, que aporta los extremos que caen justo en el borde de la vuelta (el máximo de `cos(x)` en 0);
+- cotas de `Min(f_1, 0, T)` y `Max(f_1, 0, T)`, que rescatan el caso en que `Extremum` venga vacío;
+
+y `m` y `M` se eligen con `Min({…})` y `Max({…})` sobre la lista de candidatos, que comparan valores **exactos** (`sqrt(3)`) sin aproximarlos (comportamientos comprobados en el applet, §6.3). Si no se obtiene la lista de extremos y solo hay cotas de intervalo, el recorrido se marca **«parcial»**. La vía periódica solo se intenta con el **dominio en toda la recta**: las periódicas con discontinuidades (`tan(x)`) o con dominio restringido necesitan los límites dentro de la vuelta y quedan para más adelante.
+
+**Funciones periódicas con asíntotas (5c).** Cuando el dominio es toda la recta **menos una familia de puntos** (`tan(x)`, `tan(kx)`, `tan²(x)`), la vuelta `[0, T]` no es continua: hay que cortarla por sus **polos** y resolver cada trozo.
+
+- Los polos interiores se localizan con el CAS a partir de la **condición** de exclusión, no de su solución general: `Solve((cos(x) = 0) ∧ (0 < x < T), x)` → `{x = 1 / 2 π}` (con `∧`, paréntesis y `π`; en ASCII el CAS ignora la ventana, §6.3). La condición se conserva en el informe del dominio (`condicionesExcluidas`).
+- Los sub-intervalos (`[0, polo)`, `(polo, T]`) se resuelven con los **límites laterales** en el polo (`LimitAbove`/`LimitBelow`) y con los extremos exactos de `Extremum(f_1, a, b)` si los hubiera.
+- La **unión** de los trozos es el recorrido: `tan(x)` → `[0, +∞) ∪ (−∞, 0] = ℝ`, `tan(x)^2` → `[0, +∞)`. Con varios polos se ordenan con `Min({…})` antes de trocear.
+
+Sigue fuera: las periódicas cuyo dominio llega como **inclusión** resuelta dentro de un periodo (`1/sen(x)`, `cot(x)`), las que tienen dominio restringido y las funciones a trozos.
+
 ### 15.2. Estado
-- **Implementado y probado automáticamente** (`pruebas/recorrido.test.js`, 8 casos con API falsa):
-  - `app/src/analisis/recorrido.js` (`analizarRecorrido`): intervalos de dominio, límites laterales, fusión e informe;
+- **Implementado y probado automáticamente** (`pruebas/recorrido.test.js`, 21 casos con API falsa):
+  - `app/src/analisis/recorrido.js` (`analizarRecorrido`): intervalos de dominio, límites laterales, fusión e informe, y las dos vías periódicas (`recorridoDePeriodica` y `recorridoDePeriodicaConPolos`);
   - `app/src/presentacion/recorrido.js` (`lineasDeRecorrido`);
-  - integración en `app/app.js` **justo después del dominio** en los dos flujos (usa `informeDominio` y el informe de extremos).
+  - integración en `app/app.js` **justo después del dominio** en los dos flujos (usa `informeDominio`, el informe de extremos y el del periodo, que ahora se calcula antes).
 - Se muestra `Recorrido: …` tras `Dominio:` con la misma tipografía (KaTeX) que el resto del panel.
 - **Funciones a trozos:** por ahora `Recorrido: indeterminado` (se abordará aparte, por la continuidad en las fronteras).
-- **Funciones periódicas/oscilantes** (p. ej. `sin(x)`): no tienen límite en `±∞`, así que el método no puede calcular el recorrido; se muestra «Recorrido: no calculable (función periódica u oscilante)». Calcular el rango exacto exigiría conocer el periodo.
-- **Pendiente de confirmación del usuario (navegador):** `x^2` → `[0, +∞)`, `1/x` → `ℝ − {0}`, `x^3/3 − x` → `ℝ`, `ln(x)` → `ℝ`, `sqrt(x)` → `[0, +∞)`; y que `LimitAbove`/`LimitBelow` en puntos finitos dan el valor esperado. Los recorridos con extremos simbólicos (p. ej. `π/2`) quedan «parcial» a la espera de tratamiento.
+- **Funciones periódicas (5b):** `sen(x)` → `[−1, 1]`, `2·sen(x) + 1` → `[−1, 3]`, `sen(x)^2` → `[0, 1]`; las cotas simbólicas se escriben exactas (`[−√3, √3]`).
+- **Periódicas con asíntotas (5c):** `tan(x)` → `ℝ`, `tan(x)^2` → `[0, +∞)`, `tan(2x)` → `ℝ`. Si la función es periódica pero no se pueden obtener las cotas ni localizar los polos, se mantiene «Recorrido: no calculable (función periódica u oscilante)»; es el caso de las oscilantes sin periodo (`sin(1/x)`) y de las que tienen el dominio como inclusión (`1/sen(x)`, `cot(x)`).
+- **Pendiente de confirmación del usuario (navegador):** `x^2` → `[0, +∞)`, `1/x` → `ℝ − {0}`, `x^3/3 − x` → `ℝ`, `ln(x)` → `ℝ`, `sqrt(x)` → `[0, +∞)`; que `LimitAbove`/`LimitBelow` en puntos finitos dan el valor esperado; en las periódicas acotadas, `sen(x)`, `cos(x)`, `2·sen(x) + 1`, `sen(3x)` (periodo `2π/3`), `sen(x)^2` y `a·sen(x)` con el deslizador; y en las que tienen asíntotas, `tan(x)` → `ℝ`, `tan(2x)` → `ℝ` (comprueba de paso la ventana con periodo fraccionario) y `tan(x)^2` → `[0, +∞)`. Los recorridos con extremos simbólicos (p. ej. `π/2`) siguen quedando «parcial» a la espera de tratamiento.
 
 **Archivos clave de 5:** `app/src/analisis/recorrido.js`, `app/src/presentacion/recorrido.js`, `app/app.js` y `pruebas/recorrido.test.js`.
 
@@ -841,9 +870,10 @@ Solo se aplica a **funciones normales**: los tramos ya marcan sus huecos con los
 No hay comando de periodo. Se plantea la **ecuación funcional** con la **expresión explícita** `Solve(f(x + w) = f(x), w)` (la etiqueta `f_1` dentro de `Solve` devuelve `{}` por la API). El CAS devuelve varias familias `w = A·k + c` (con ramas dependientes de `x` y alguna extraneous, como `w = 2kπ + π`, que **no** es periodo). Por eso: de cada familia se extraen como **candidatos** el desplazamiento `c` y el paso `A`; se ordenan por valor (coeficiente respecto a π); y se **verifica** cada uno con `Simplify(f(x + P) − f(x)) = 0`. El periodo fundamental es el **menor candidato verificado** (`sen(3x)` → `2π/3`, `sen(x)` → `2π`). Si ninguno se verifica, `indeterminado` (nunca se inventa).
 
 ### 17.2. Estado
-- **Implementado y probado automáticamente** (`pruebas/periodo.test.js`, 5 casos con API falsa): `app/src/analisis/periodo.js`, `app/src/presentacion/periodo.js` e integración en `app/app.js` (tras el recorrido, en los dos flujos).
-- El panel muestra `Periodo: 2π` **solo cuando se halla**; las funciones no periódicas no añaden ninguna línea.
-- **Comprobado en el applet:** `Solve(f_1(x + T) = f_1(x), T)` devuelve el periodo **directo** (`2*pi` para `sin(x)`), no una familia; `periodo.js` acepta esa forma (valor suelto o `T = …`) y la normaliza a `2 π` (ver §6.3).
-- **Bonus futuro:** con el periodo se podrá calcular el recorrido de una periódica acotando a una vuelta `[a, a + T]` (`Extremum(f_1, a, a+T)`), resolviendo el `sin(x) → [−1, 1]`.
+- **Implementado y probado automáticamente** (`pruebas/periodo.test.js`, 9 casos con API falsa): `app/src/analisis/periodo.js` (candidatos + verificación), `app/src/presentacion/periodo.js` (texto plano) e integración en `app/app.js` (tras el recorrido, en los dos flujos).
+- El panel muestra `Periodo: …` **solo cuando se halla**; las funciones no periódicas no añaden ninguna línea.
+- **Comportamiento comprobado en el applet (vía API):** `Solve(f_1(x + T) = f_1(x), T)` con la **etiqueta** devuelve `{}`; con la **expresión explícita** (`Solve(Simplify(f(x+w) − f(x)) = 0, w)`) devuelve varias familias `w = A·k + c`, incluidas ramas en `x` y alguna **extraneous** (p. ej. `w = 2kπ + π`, que no es periodo). De ahí que se **verifique** cada candidato con `Simplify(f(x + P) − f(x)) = 0` y se elija el menor verificado (`sen(3x)`→`2π/3`, `sen(x)`→`2π`). Ver §6.3.
+- **Confirmado en el dispositivo:** `sen(x)`→`2π`, `sen(3x)`→`2π/3`, `tan(x)`→`π`. Los `console.log("PERIODO-DBG", …)` de diagnóstico se han retirado.
+- **Recorrido de las periódicas: hecho (5b y 5c, §15.2).** Con el periodo, la imagen de una vuelta `[0, T]` es el recorrido: `sen(x)` → `[−1, 1]` (antes «no calculable»), `2·sen(x) + 1` → `[−1, 3]`, `sen(x)^2` → `[0, 1]`; y si la vuelta tiene polos, se corta por ellos: `tan(x)` → `ℝ`, `tan(x)^2` → `[0, +∞)`.
 
 **Archivos clave de 17:** `app/src/analisis/periodo.js`, `app/src/presentacion/periodo.js`, `app/app.js` y `pruebas/periodo.test.js`.

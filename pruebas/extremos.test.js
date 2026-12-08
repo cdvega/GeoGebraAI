@@ -130,7 +130,7 @@ test("los extremos periódicos se presentan como familia y no se clasifican", ()
 
     assert.equal(informe.estado, "ok");
     assert.deepEqual(informe.extremos, [
-        { familia: true, x: "k_{1} π + 1 / 2 π", y: "1", tipo: null }
+        { familia: true, x: "1 / 2 π + k_{1} π", y: "1", tipo: null }
     ]);
 
     // No se consulta f'' para una familia.
@@ -141,7 +141,7 @@ test("los extremos periódicos se presentan como familia y no se clasifican", ()
     assert.equal(typeof linea, "object");
     assert.match(linea.latex, /\\text\{Extremos en \}/);
     assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
-    assert.equal(linea.texto, "Extremos en x = k_{1} π + 1 / 2 π, con f = 1.");
+    assert.equal(linea.texto, "Extremos en x = 1 / 2 π + k_{1} π, con f = 1.");
 });
 
 test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
@@ -154,7 +154,7 @@ test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
 
     assert.equal(informe.estado, "ok");
     assert.deepEqual(informe.extremos, [
-        { familia: true, x: "k_{1} π + 1 / 2 π", y: null, tipo: null }
+        { familia: true, x: "1 / 2 π + k_{1} π", y: null, tipo: null }
     ]);
     assert.ok(api.consultas.includes("Extremum(f_1)"));
     assert.ok(api.consultas.includes("Solve(f_1'(x) = 0, x)"));
@@ -164,7 +164,7 @@ test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
     assert.equal(typeof linea, "object");
     assert.match(linea.latex, /\\text\{Extremos en \}/);
     assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
-    assert.equal(linea.texto, "Extremos en x = k_{1} π + 1 / 2 π.");
+    assert.equal(linea.texto, "Extremos en x = 1 / 2 π + k_{1} π.");
 });
 
 test("un punto crítico numérico no se añade como extremo (puede ser inflexión)", () => {

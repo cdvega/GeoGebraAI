@@ -162,14 +162,6 @@ function elegirPeriodo(api, nombre, candidatos) {
         const esPeriodo = verificacion.estado === "ok"
             && verificacion.valor.trim() === "0";
 
-        console.log(
-            "PERIODO-DBG candidato:",
-            JSON.stringify(candidato),
-            "→", verificacion.estado,
-            JSON.stringify(verificacion.valor),
-            esPeriodo ? "SÍ" : "no"
-        );
-
         if (esPeriodo) {
             return candidato;
         }
@@ -239,13 +231,6 @@ export function analizarPeriodo(api, modelo, { id = 1, unidadAngular = RADIANES 
 
     for (const comando of comandos) {
         const respuesta = consultarCAS(api, comando);
-
-        console.log(
-            "PERIODO-DBG",
-            "comando:", comando,
-            "→", respuesta.estado,
-            JSON.stringify(respuesta.valor)
-        );
 
         if (respuesta.estado !== "ok") {
             continue;

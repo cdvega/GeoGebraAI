@@ -13,8 +13,20 @@ function apiQueResponde(respuestas) {
     };
 }
 
-function dominio({ condiciones = [], exclusiones = [], estado = "resuelto" } = {}) {
-    return { estado, condiciones, exclusiones, conjunto: null, sinResolver: [] };
+function dominio({
+    condiciones = [],
+    exclusiones = [],
+    condicionesExcluidas = [],
+    estado = "resuelto"
+} = {}) {
+    return {
+        estado,
+        condiciones,
+        exclusiones,
+        condicionesExcluidas,
+        conjunto: null,
+        sinResolver: []
+    };
 }
 
 function extremos(lista) {
@@ -156,4 +168,265 @@ test("una función periódica (sin límite en ±∞) indica recorrido no calcula
     assert.deepEqual(lineasDeRecorrido(informe), [
         "Recorrido: no calculable (función periódica u oscilante)."
     ]);
+});
+
+function periodo(periodoFundamental) {
+    return { estado: "ok", periodo: periodoFundamental, advertencias: [] };
+}
+
+test("sen(x) con periodo 2π: recorrido [−1, 1]", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1, 0, (2 π))": "{(π / 2, 1), (3π / 2, -1)}",
+        "f_1(0)": "0",
+        "Min(f_1, 0, (2 π))": "(3π / 2, -1)",
+        "Max(f_1, 0, (2 π))": "(π / 2, 1)",
+        "Min({1, -1, 0})": "-1",
+        "Max({1, -1, 0})": "1"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.estructura.tipo, "intervalos");
+    assert.equal(informe.conjunto, "[-1, 1]");
+    assert.deepEqual(lineasDeRecorrido(informe), [{
+        latex: "\\text{Recorrido: } \\left[-1, 1\\right]",
+        texto: "Recorrido: [-1, 1]"
+    }]);
+});
+
+test("2·sen(x) + 1 con periodo 2π: recorrido [−1, 3]", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1, 0, (2 π))": "{(π / 2, 3), (3π / 2, -1)}",
+        "f_1(0)": "1",
+        "Min(f_1, 0, (2 π))": "(3π / 2, -1)",
+        "Max(f_1, 0, (2 π))": "(π / 2, 3)",
+        "Min({3, -1, 1})": "-1",
+        "Max({3, -1, 1})": "3"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("2*sen(x) + 1"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[-1, 3]");
+});
+
+test("sen(x)^2 con periodo π: el máximo del borde entra por f(0)", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1, 0, (π))": "{(1 / 2 π, 1)}",
+        "f_1(0)": "0",
+        "Min(f_1, 0, (π))": "(0, 0)",
+        "Max(f_1, 0, (π))": "(1 / 2 π, 1)",
+        "Min({1, 0})": "0",
+        "Max({1, 0})": "1"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sen(x)^2"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[0, 1]");
+});
+
+test("las cotas simbólicas se ordenan en el CAS y se escriben exactas", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1, 0, (2 π))": "{(π / 2, sqrt(3)), (3π / 2, -sqrt(3))}",
+        "f_1(0)": "0",
+        "Min({sqrt(3), -sqrt(3), 0})": "-sqrt(3)",
+        "Max({sqrt(3), -sqrt(3), 0})": "sqrt(3)"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[-sqrt(3), sqrt(3)]");
+    assert.deepEqual(lineasDeRecorrido(informe), [{
+        latex: "\\text{Recorrido: } \\left[-\\sqrt{3}, \\sqrt{3}\\right]",
+        texto: "Recorrido: [-sqrt(3), sqrt(3)]"
+    }]);
+});
+
+test("si Extremum viene vacío se usan las cotas de intervalo y queda parcial", () => {
+    const api = apiQueResponde({
+        "Extremum(f_1, 0, (2 π))": "{}",
+        "Assume(0 < x < (2 π), Extremum(f_1))": "{}",
+        "f_1(0)": "0",
+        "Min(f_1, 0, (2 π))": "(3π / 2, -1)",
+        "Max(f_1, 0, (2 π))": "(π / 2, 1)",
+        "Min({0, -1, 1})": "-1",
+        "Max({0, -1, 1})": "1"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "parcial");
+    assert.equal(informe.conjunto, "[-1, 1]");
+});
+
+test("con periodo pero sin datos del CAS el recorrido sigue sin ser calculable", () => {
+    const api = apiQueResponde({
+        "Limit(f_1, -∞)": "?",
+        "Limit(f_1, ∞)": "?"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "periodica");
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (función periódica u oscilante)."
+    ]);
+});
+
+test("una periódica con discontinuidades y sin polos localizables sigue sin ser calculable", () => {
+    const api = apiQueResponde({});
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)"), {
+        informeDominio: dominio({ exclusiones: ["k_{1} π + 1 / 2 π"] }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "periodica");
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (función periódica u oscilante)."
+    ]);
+});
+
+/** Respuestas del CAS para `tan(x)` sobre la vuelta `[0, π]` con el polo π/2. */
+function respuestasDeTangente(limitePorLaDerecha) {
+    return {
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "LimitAbove(f_1, 0)": "0",
+        "f_1(0)": "0",
+        "LimitBelow(f_1, 1 / 2 π)": "∞",
+        "Extremum(f_1, (0), (1 / 2 π))": "{}",
+        "LimitAbove(f_1, 1 / 2 π)": limitePorLaDerecha,
+        "LimitBelow(f_1, π)": "0",
+        "f_1(π)": "0",
+        "Extremum(f_1, (1 / 2 π), (π))": "{}"
+    };
+}
+
+function dominioDeTangente() {
+    return dominio({
+        exclusiones: ["k_{1} π + 1 / 2 π"],
+        condicionesExcluidas: ["cos(x) = 0"]
+    });
+}
+
+test("tan(x): recorrido ℝ (los dos trozos de la vuelta se unen)", () => {
+    const api = apiQueResponde(respuestasDeTangente("-∞"));
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)"), {
+        informeDominio: dominioDeTangente(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.estructura.tipo, "recta");
+    assert.equal(informe.conjunto, "ℝ");
+    assert.deepEqual(lineasDeRecorrido(informe), [{
+        latex: "\\text{Recorrido: } \\mathbb{R}",
+        texto: "Recorrido: ℝ"
+    }]);
+});
+
+test("tan(x)^2: recorrido [0, +∞)", () => {
+    const api = apiQueResponde(respuestasDeTangente("∞"));
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)^2"), {
+        informeDominio: dominioDeTangente(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[0, +∞)");
+});
+
+test("con varios polos se ordenan en el CAS antes de trocear la vuelta", () => {
+    const api = apiQueResponde({
+        "Solve((cos(2 * x) = 0) ∧ (0 < x < π), x)": "{x = 3 / 4 π, x = 1 / 4 π}",
+        "Min({3 / 4 π, 1 / 4 π})": "1 / 4 π",
+        "LimitAbove(f_1, 0)": "-∞",
+        "f_1(0)": "0",
+        "LimitBelow(f_1, 1 / 4 π)": "0",
+        "Extremum(f_1, (0), (1 / 4 π))": "{}",
+        "LimitAbove(f_1, 1 / 4 π)": "1",
+        "LimitBelow(f_1, 3 / 4 π)": "2",
+        "Extremum(f_1, (1 / 4 π), (3 / 4 π))": "{}",
+        "LimitAbove(f_1, 3 / 4 π)": "3",
+        "LimitBelow(f_1, π)": "∞",
+        "Extremum(f_1, (3 / 4 π), (π))": "{}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(2x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π / 2 + 1 / 4 π"],
+            condicionesExcluidas: ["cos(2 * x) = 0"]
+        }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "(-∞, 0) ∪ (1, 2) ∪ (3, +∞)");
+});
+
+test("si el polo llega como familia no se trocea la vuelta", () => {
+    const api = apiQueResponde({
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = k_{1} π + 1 / 2 π}",
+        "Solve((cos(x) = 0) ∧ (0 < x < (π)), x)": "{x = k_{1} π + 1 / 2 π}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)"), {
+        informeDominio: dominioDeTangente(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "periodica");
+});
+
+test("un extremo simbólico dentro de un trozo deja el recorrido parcial", () => {
+    const api = apiQueResponde({
+        ...respuestasDeTangente("-∞"),
+        "Extremum(f_1, (0), (1 / 2 π))": "{(1 / 4 π, sqrt(3))}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)"), {
+        informeDominio: dominioDeTangente(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "parcial");
+    assert.equal(informe.conjunto, "ℝ");
 });

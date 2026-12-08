@@ -177,8 +177,8 @@ test("la tangente se resuelve como exclusión", () => {
 
     assert.equal(informe.estado, "resuelto");
     assert.deepEqual(informe.condiciones, []);
-    assert.deepEqual(informe.exclusiones, ["k_{1} π + 1 / 2 π"]);
-    assert.equal(informe.conjunto, "ℝ - {k_{1} π + 1 / 2 π}");
+    assert.deepEqual(informe.exclusiones, ["1 / 2 π + k_{1} π"]);
+    assert.equal(informe.conjunto, "ℝ - {1 / 2 π + k_{1} π}");
 });
 
 test("una restricción imposible da dominio vacío sin consultar", () => {

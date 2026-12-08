@@ -17,7 +17,7 @@ import { consultarCAS } from "../geogebra/cas.js";
 import { normalizarPuntos } from "./puntos.js";
 import { interpretarResultado } from "./limites.js";
 import { normalizarConjunto } from "./dominio.js";
-import { valorDeSolucion } from "./conjuntos.js";
+import { valorDeSolucion, ordenarFamilia } from "./conjuntos.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
@@ -151,9 +151,16 @@ export function analizarExtremos(api, modelo, { id = 1 } = {}) {
 
         // Abscisa u ordenada simbólica → familia (extremos periódicos, como
         // los de sin(x)): no es un punto aislado, así que no se clasifica con
-        // f'' ni se dibuja. Se presenta como texto.
+        // f'' ni se dibuja. Se presenta como texto, con el parámetro entero al
+        // final (`1 / 2 π + k_{1} π`).
         if (aNumero(punto.x) === null || aNumero(punto.y) === null) {
-            informe.extremos.push({ familia: true, x: punto.x, y: punto.y, tipo: null });
+            informe.extremos.push({
+                familia: true,
+                x: ordenarFamilia(punto.x),
+                y: punto.y,
+                tipo: null
+            });
+
             return;
         }
 

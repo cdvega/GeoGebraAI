@@ -1223,15 +1223,17 @@ function analizarCurvaturaSeguro(api, modelo) {
 
 /**
  * Calcula el recorrido y lo convierte en líneas del panel. Necesita el informe
- * del dominio (intervalos) y el de los extremos (valores interiores). Un fallo
- * no debe vaciar el resto del análisis: se devuelve una línea de aviso.
+ * del dominio (intervalos), el de los extremos (valores interiores) y el del
+ * periodo (para las funciones periódicas, cuya imagen es la de una vuelta). Un
+ * fallo no debe vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos) {
+function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos, informePeriodo) {
     try {
         const informe = analizarRecorrido(api, modelo, {
             id: 1,
             informeDominio,
-            informeExtremos
+            informeExtremos,
+            informePeriodo
         });
 
         return lineasDeRecorrido(informe);
@@ -1267,21 +1269,19 @@ function analizarAgujerosActuales(api, modelo, informeDominio) {
 
 /**
  * Calcula el periodo y lo convierte en líneas del panel. Solo se muestra si se
- * ha hallado un periodo (las no periódicas no añaden ruido). Un fallo no rompe
- * el resto del análisis: se devuelve una lista vacía.
+ * ha hallado un periodo (las no periódicas no añaden ruido). Devuelve el
+ * informe y sus líneas: el recorrido de las funciones periódicas necesita el
+ * periodo. Un fallo no rompe el resto del análisis.
  */
 function analizarPeriodoSeguro(api, modelo, unidadAngular) {
     try {
         const informe = analizarPeriodo(api, modelo, { id: 1, unidadAngular });
-        const lineas = lineasDePeriodo(informe);
 
-        console.log("PERIODO-DBG estado:", informe.estado, "periodo:", JSON.stringify(informe.periodo), "líneas:", lineas);
-
-        return lineas;
+        return { informe, lineas: lineasDePeriodo(informe) };
     } catch (error) {
         console.error("No se pudo analizar el periodo:", error);
 
-        return [];
+        return { informe: null, lineas: [] };
     }
 }
 
@@ -1353,9 +1353,15 @@ function refrescarAnalisis() {
         const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
         const curvatura = analizarCurvaturaSeguro(api, modelo);
-        const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
+        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
+        const lineasRecorrido = analizarRecorridoSeguro(
+            api,
+            modelo,
+            informe,
+            extremos.informe,
+            periodo.informe
+        );
         const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
-        const lineasPeriodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
 
         mostrarAnalisis(
             [
@@ -1363,7 +1369,7 @@ function refrescarAnalisis() {
                 ...lineasDeDominio(informe),
                 ...lineasRecorrido,
                 ...lineasAgujeros,
-                ...lineasPeriodo,
+                ...periodo.lineas,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,
@@ -1451,9 +1457,15 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
         const extremos = analizarExtremosSeguro(api, modelo);
         const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
         const curvatura = analizarCurvaturaSeguro(api, modelo);
-        const lineasRecorrido = analizarRecorridoSeguro(api, modelo, informe, extremos.informe);
+        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
+        const lineasRecorrido = analizarRecorridoSeguro(
+            api,
+            modelo,
+            informe,
+            extremos.informe,
+            periodo.informe
+        );
         const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
-        const lineasPeriodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
 
         console.log("Análisis del dominio:", informe);
 
@@ -1467,7 +1479,7 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
                 ...lineasDeDominio(informe),
                 ...lineasRecorrido,
                 ...lineasAgujeros,
-                ...lineasPeriodo,
+                ...periodo.lineas,
                 ...cortes.lineas,
                 ...extremos.lineas,
                 ...lineasMonotonia,

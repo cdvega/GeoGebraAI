@@ -84,6 +84,7 @@ function informeVacio() {
         conjunto: null,
         condiciones: [],
         exclusiones: [],
+        condicionesExcluidas: [],
         sinResolver: [],
         notas: [],
         advertencias: []
@@ -176,6 +177,10 @@ function resolverInclusiones(api, condiciones, informe) {
 
 /**
  * Resuelve las exclusiones (tangente) y las guarda como valores excluidos.
+ *
+ * Conserva además la condición de la que salen (`cos(x) = 0`): el recorrido de
+ * una función periódica la necesita para localizar los polos dentro de una
+ * vuelta.
  */
 function resolverExclusiones(api, condiciones, informe) {
     condiciones.forEach(condicion => {
@@ -183,6 +188,8 @@ function resolverExclusiones(api, condiciones, informe) {
         const conjunto = respuesta.estado === "ok"
             ? normalizarConjunto(respuesta.valor)
             : null;
+
+        informe.condicionesExcluidas.push(condicion);
 
         if (conjunto === null) {
             informe.sinResolver.push(condicion);
@@ -354,6 +361,8 @@ function analizarTramos(api, modelo, unidadAngular) {
  *   · conjunto     → notación de intervalos (null si no se pudo formatear)
  *   · condiciones  → unión resuelta por el CAS
  *   · exclusiones  → valores excluidos, sin el «x =» inicial
+ *   · condicionesExcluidas → condiciones que produjeron esas exclusiones
+ *                    (`cos(x) = 0`), que usa el recorrido de las periódicas
  *   · sinResolver  → condiciones que el CAS no ha resuelto
  *   · notas        → condiciones sobre parámetros y avisos de tramos
  *   · advertencias → fallos concretos de las consultas

@@ -8,14 +8,30 @@
  * de los extremos (máximos/mínimos) interiores. La unión de todas las imágenes
  * es el recorrido.
  *
+ * Funciones periódicas: no hay límite en ±∞, pero con el periodo `T` la imagen
+ * de f en ℝ coincide con la de una vuelta `[0, T]`, y sobre ella f es continua
+ * y acotada, así que la imagen es el cerrado `[m, M]` que forman sus extremos.
+ * Los extremos de la vuelta se piden al CAS (`Extremum` sobre el intervalo,
+ * `Min`/`Max` de intervalo y el valor en el inicio de la vuelta) y la elección
+ * de `m` y `M` se delega en `Min`/`Max` de la lista de candidatos, que compara
+ * valores exactos (`sqrt(3)`) sin aproximarlos (comportamiento comprobado en el
+ * applet, README § 6.3).
+ *
  * No se inventa nada: si un límite no se puede leer, o su valor es simbólico
  * (no ordenable), ese intervalo queda sin resolver y el recorrido se marca
  * «parcial» o «indeterminado». Las funciones a trozos quedan fuera por ahora.
  */
 
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
-import { estructurarConjunto } from "./conjuntos.js";
-import { TOLERANCIA, interpretarResultado, mismoResultado } from "./limites.js";
+import { estructurarConjunto, valorDeSolucion } from "./conjuntos.js";
+import { normalizarConjunto } from "./dominio.js";
+import { normalizarPuntos } from "./puntos.js";
+import {
+    TOLERANCIA,
+    interpretarResultado,
+    mismoResultado,
+    normalizarTexto
+} from "./limites.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
@@ -380,10 +396,419 @@ function estructurar(imagenes) {
 }
 
 /**
+ * Ordenadas de una respuesta del CAS con forma de punto o de conjunto de
+ * puntos. Acepta el punto suelto que devuelven `Min`/`Max` de intervalo
+ * (`(3π / 2, -1)`) y el conjunto que devuelve `Extremum`. La abscisa puede ser
+ * simbólica: solo interesa la ordenada, que es el valor de la función.
+ */
+function ordenadasDePuntos(texto) {
+    const puntos = normalizarPuntos(texto);
+
+    if (puntos === null) {
+        return [];
+    }
+
+    return puntos
+        .filter(punto => punto.crudo === undefined)
+        .map(punto => punto.y);
+}
+
+/** El dominio es toda la recta (un único intervalo sin cotas). */
+function esTodaLaRecta(intervalosDominio) {
+    return intervalosDominio.length === 1
+        && intervalosDominio[0].inferior === null
+        && intervalosDominio[0].superior === null;
+}
+
+/**
+ * Candidatos a cota del recorrido de una función periódica: las ordenadas de
+ * los extremos de una vuelta y el valor en el inicio de la vuelta (los
+ * extremos que caen justo en el borde no aparecen en `Extremum`, que trabaja
+ * en el intervalo abierto: es el caso del máximo de `cos(x)` en 0).
+ *
+ * Devuelve la lista de valores candidatos, sin duplicados. Si no se obtuvo la
+ * lista de extremos y hubo que conformarse con las cotas de intervalo, se anota
+ * en `sinResolver` para que el recorrido se presente como «parcial».
+ */
+function candidatosDeUnaVuelta(api, nombre, periodo, informe) {
+    const valores = [];
+    let completos = false;
+
+    // Extremos de la vuelta, del más fiable al más simple. Basta el primero
+    // que responda algo: `Extremum` con intervalo y, si viene vacío, la forma
+    // específica del CAS con `Assume` (comprobado en el applet).
+    const comandosDeExtremos = [
+        `Extremum(${nombre}, 0, (${periodo}))`,
+        `Assume(0 < x < (${periodo}), Extremum(${nombre}))`
+    ];
+
+    for (const comando of comandosDeExtremos) {
+        const respuesta = consultarCAS(api, comando);
+
+        if (respuesta.estado !== "ok") {
+            continue;
+        }
+
+        const ordenadas = ordenadasDePuntos(respuesta.valor);
+
+        if (ordenadas.length === 0) {
+            continue;
+        }
+
+        valores.push(...ordenadas);
+        completos = true;
+        break;
+    }
+
+    // Valor en el inicio de la vuelta: cubre los extremos del borde.
+    const enElInicio = consultarCAS(api, `${nombre}(0)`);
+
+    if (enElInicio.estado === "ok" && enElInicio.valor.trim() !== "") {
+        valores.push(enElInicio.valor.trim());
+    }
+
+    // Cotas de intervalo: rescatan el caso en que `Extremum` no devuelva nada.
+    [
+        `Min(${nombre}, 0, (${periodo}))`,
+        `Max(${nombre}, 0, (${periodo}))`
+    ].forEach(comando => {
+        const respuesta = consultarCAS(api, comando);
+
+        if (respuesta.estado !== "ok") {
+            return;
+        }
+
+        valores.push(...ordenadasDePuntos(respuesta.valor));
+    });
+
+    if (!completos && valores.length > 0) {
+        informe.sinResolver.push(`extremos de una vuelta de ${periodo}`);
+    }
+
+    return [...new Set(valores)];
+}
+
+/**
+ * Ínfimo y supremo de la lista de candidatos, delegando la comparación en el
+ * CAS: `Min({…})` y `Max({…})` ordenan valores exactos (`sqrt(3)`) sin
+ * aproximarlos. Si el CAS no los resuelve, solo se ordena en JavaScript cuando
+ * todos los valores son números; si no, devuelve null y el recorrido queda
+ * indeterminado.
+ */
+function cotasDeCandidatos(api, valores) {
+    const lista = `{${valores.join(", ")}}`;
+    const minimo = consultarCAS(api, `Min(${lista})`);
+    const maximo = consultarCAS(api, `Max(${lista})`);
+
+    if (minimo.estado === "ok" && maximo.estado === "ok"
+        && minimo.valor.trim() !== "" && maximo.valor.trim() !== "") {
+        return {
+            minimo: minimo.valor.trim(),
+            maximo: maximo.valor.trim()
+        };
+    }
+
+    const numeros = valores.map(valor => aNumero(valor));
+
+    if (numeros.some(numero => numero === null)) {
+        return null;
+    }
+
+    let indiceInferior = 0;
+    let indiceSuperior = 0;
+
+    numeros.forEach((numero, indice) => {
+        if (numero < numeros[indiceInferior]) {
+            indiceInferior = indice;
+        }
+
+        if (numero > numeros[indiceSuperior]) {
+            indiceSuperior = indice;
+        }
+    });
+
+    return {
+        minimo: valores[indiceInferior],
+        maximo: valores[indiceSuperior]
+    };
+}
+
+/**
+ * Recorrido de una función periódica a partir de su periodo.
+ *
+ * La imagen en ℝ es la de una vuelta `[0, T]`; allí f es continua y acotada, así
+ * que la imagen es el intervalo cerrado entre sus extremos. Devuelve true si ha
+ * podido rellenar el informe (estado `ok`, o `parcial` si hubo que prescindir
+ * de alguna fuente) y false si no hay datos suficientes para concluir.
+ */
+function recorridoDePeriodica(api, nombre, periodo, informe) {
+    const valores = candidatosDeUnaVuelta(api, nombre, periodo, informe);
+
+    if (valores.length === 0) {
+        return false;
+    }
+
+    const cotas = cotasDeCandidatos(api, valores);
+
+    if (cotas === null) {
+        informe.sinResolver.push(`cotas del recorrido en una vuelta (${periodo})`);
+
+        return false;
+    }
+
+    const estructura = estructurar([{
+        inferior: { valor: cotas.minimo, incluido: true },
+        superior: { valor: cotas.maximo, incluido: true }
+    }]);
+
+    informe.estructura = {
+        tipo: estructura.tipo,
+        intervalos: estructura.intervalos,
+        puntos: estructura.puntos,
+        exclusiones: estructura.exclusiones
+    };
+    informe.conjunto = estructura.conjunto;
+    informe.estado = informe.sinResolver.length > 0 ? "parcial" : "ok";
+
+    return true;
+}
+
+/**
+ * Polos interiores de una vuelta: los valores excluidos del dominio que caen
+ * dentro de `(0, T)`.
+ *
+ * Se preguntan por la **condición** de exclusión (`cos(x) = 0`), no por su
+ * solución general, y con la ventana de un periodo: dentro de ella el CAS
+ * devuelve los puntos (`{x = 1 / 2 π}`) en lugar de la familia
+ * (`{x = k₁ π + 1 / 2 π}`), que no se podría situar. Las desigualdades son
+ * estrictas para recoger solo los polos interiores: los del borde de la ventana
+ * los resuelve por sí solo el límite lateral.
+ *
+ * Devuelve null si algún polo queda sin localizar.
+ */
+function polosDeUnaVuelta(api, condiciones, periodo, informe) {
+    const polos = [];
+
+    for (const condicion of condiciones) {
+        // La forma con paréntesis en cada condición y con el símbolo π es la
+        // que respeta la ventana (comprobado en el applet, README § 6.3).
+        const comandos = [
+            `Solve((${condicion}) ∧ (0 < x < ${periodo}), x)`,
+            `Solve((${condicion}) ∧ (0 < x < (${periodo})), x)`
+        ];
+
+        let valores = null;
+
+        for (const comando of comandos) {
+            const respuesta = consultarCAS(api, comando);
+
+            if (respuesta.estado !== "ok") {
+                continue;
+            }
+
+            const conjunto = normalizarConjunto(respuesta.valor);
+
+            if (conjunto === null) {
+                continue;
+            }
+
+            const soluciones = conjunto
+                .filter(solucion => /^x\s*=/.test(solucion))
+                .map(valorDeSolucion)
+                .filter(valor => valor !== "");
+
+            // Una familia (k₁…) no se puede situar dentro de una vuelta.
+            if (soluciones.some(valor => valor.includes("k"))) {
+                continue;
+            }
+
+            valores = soluciones;
+            break;
+        }
+
+        if (valores === null) {
+            informe.sinResolver.push(`polos de una vuelta en (${condicion})`);
+
+            return null;
+        }
+
+        polos.push(...valores);
+    }
+
+    return [...new Set(polos)];
+}
+
+/**
+ * Ordena valores exactos delegando la comparación en el CAS: extrae el mínimo
+ * con `Min({…})` y lo retira. Devuelve null si el CAS no los ordena.
+ */
+function ordenarValores(api, valores) {
+    const restantes = [...valores];
+    const ordenados = [];
+
+    while (restantes.length > 1) {
+        const minimo = consultarCAS(api, `Min({${restantes.join(", ")}})`);
+
+        if (minimo.estado !== "ok") {
+            return null;
+        }
+
+        const buscado = normalizarTexto(minimo.valor);
+        const indice = restantes.findIndex(
+            valor => normalizarTexto(valor) === buscado
+        );
+
+        if (indice === -1) {
+            return null;
+        }
+
+        ordenados.push(restantes[indice]);
+        restantes.splice(indice, 1);
+    }
+
+    ordenados.push(...restantes);
+
+    return ordenados;
+}
+
+/**
+ * Imagen de una función continua sobre un sub-intervalo de una vuelta: los
+ * límites laterales en sus extremos y los extremos interiores exactos que
+ * devuelve `Extremum` para ese sub-intervalo. Devuelve null si no se puede.
+ */
+function imagenDeSubintervalo(api, nombre, intervalo, informe) {
+    const izquierda = limiteLateral(api, nombre, intervalo.inferior, "izquierda", informe);
+
+    if (izquierda === undefined) {
+        return null;
+    }
+
+    const derecha = limiteLateral(api, nombre, intervalo.superior, "derecha", informe);
+
+    if (derecha === undefined) {
+        return null;
+    }
+
+    const candidatos = [izquierda, derecha];
+
+    const extremos = consultarCAS(
+        api,
+        `Extremum(${nombre}, (${intervalo.inferior.valor}), (${intervalo.superior.valor}))`
+    );
+
+    if (extremos.estado === "ok") {
+        ordenadasDePuntos(extremos.valor).forEach(ordenada => {
+            const numero = aNumero(ordenada);
+
+            if (numero === null) {
+                informe.sinResolver.push(`extremo en y = ${ordenada}`);
+                return;
+            }
+
+            candidatos.push({ num: numero, texto: ordenada, alcanzado: true });
+        });
+    }
+
+    return intervaloImagenDeCandidatos(candidatos);
+}
+
+/**
+ * Recorrido de una función periódica cuyo dominio es toda la recta **menos una
+ * familia de puntos** (la tangente): su imagen es la de una vuelta `[0, T]`
+ * cortada por esos polos.
+ *
+ * Cada trozo de la vuelta se resuelve con los límites laterales en el polo, así
+ * que `tan(x)` da `[0, +∞) ∪ (−∞, 0] = ℝ`, y la unión de los trozos es el
+ * recorrido. Devuelve true si ha podido rellenar el informe y false si no hay
+ * datos suficientes para concluir.
+ */
+function recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, informe) {
+    const condiciones = Array.isArray(informeDominio?.condicionesExcluidas)
+        ? informeDominio.condicionesExcluidas
+        : [];
+
+    // Solo cuando el dominio no tiene inclusiones: es la recta con agujeros.
+    const sinInclusiones = Array.isArray(informeDominio?.condiciones)
+        && informeDominio.condiciones.length === 0;
+
+    if (condiciones.length === 0 || !sinInclusiones) {
+        return false;
+    }
+
+    const polos = polosDeUnaVuelta(api, condiciones, periodo, informe);
+
+    if (polos === null || polos.length === 0) {
+        return false;
+    }
+
+    const ordenados = ordenarValores(api, polos);
+
+    if (ordenados === null) {
+        informe.sinResolver.push(`orden de los polos de una vuelta de ${periodo}`);
+
+        return false;
+    }
+
+    const intervalos = [];
+    let inferior = { valor: "0", incluido: true };
+
+    ordenados.forEach(polo => {
+        intervalos.push({
+            inferior,
+            superior: { valor: polo, incluido: false }
+        });
+
+        inferior = { valor: polo, incluido: false };
+    });
+
+    intervalos.push({
+        inferior,
+        superior: { valor: periodo, incluido: true }
+    });
+
+    const imagenes = [];
+    let fallo = false;
+
+    intervalos.forEach(intervalo => {
+        const imagen = imagenDeSubintervalo(api, nombre, intervalo, informe);
+
+        if (imagen === null) {
+            fallo = true;
+            return;
+        }
+
+        imagenes.push(imagen);
+    });
+
+    if (imagenes.length === 0) {
+        return false;
+    }
+
+    const estructura = estructurar(fusionar(imagenes));
+
+    informe.estructura = {
+        tipo: estructura.tipo,
+        intervalos: estructura.intervalos,
+        puntos: estructura.puntos,
+        exclusiones: estructura.exclusiones
+    };
+    informe.conjunto = estructura.conjunto;
+
+    if (fallo || informe.sinResolver.length > 0) {
+        informe.estado = "parcial";
+    }
+
+    return true;
+}
+
+/**
  * Analiza el recorrido de f_1.
  *
  * Requiere el informe del dominio (para los intervalos) y el de los extremos
- * (para los valores interiores). Devuelve un informe con:
+ * (para los valores interiores); con el informe del periodo puede resolver
+ * además las funciones periódicas, que no tienen límite en ±∞ (ver
+ * `recorridoDePeriodica`, para las acotadas, y `recorridoDePeriodicaConPolos`,
+ * para las que tienen asíntotas dentro de la vuelta). Devuelve un informe con:
  *
  *   · estado       → ok | parcial | indeterminado | no-disponible | error
  *   · estructura   → estructura de conjunto para `latexDeConjunto`
@@ -396,7 +821,8 @@ function estructurar(imagenes) {
 export function analizarRecorrido(api, modelo, {
     id = 1,
     informeDominio = null,
-    informeExtremos = null
+    informeExtremos = null,
+    informePeriodo = null
 } = {}) {
     const informe = {
         estado: "ok",
@@ -427,15 +853,37 @@ export function analizarRecorrido(api, modelo, {
     }
 
     const intervalosDominio = intervalosDeDominio(informeDominio);
+    const nombre = nombreDeFuncion(id);
+
+    // Vía periódica: con el periodo verificado, la imagen es la de una vuelta
+    // (no hay límite en ±∞ que consultar). Si el dominio es la recta menos una
+    // familia de puntos (`tan`), la vuelta se corta por sus polos.
+    const periodo = informePeriodo?.estado === "ok" ? informePeriodo.periodo : null;
+
+    if (periodo) {
+        if (intervalosDominio !== null
+            && esTodaLaRecta(intervalosDominio)
+            && recorridoDePeriodica(api, nombre, periodo, informe)) {
+            return informe;
+        }
+
+        if (intervalosDominio === null
+            && recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, informe)) {
+            return informe;
+        }
+    }
 
     if (intervalosDominio === null) {
         informe.estado = "indeterminado";
         informe.sinResolver.push("dominio no expresable en intervalos");
 
+        if (periodo) {
+            informe.detalle = "periodica";
+        }
+
         return informe;
     }
 
-    const nombre = nombreDeFuncion(id);
     const extremos = Array.isArray(informeExtremos?.extremos)
         ? informeExtremos.extremos.filter(extremo => extremo.crudo === undefined)
         : [];

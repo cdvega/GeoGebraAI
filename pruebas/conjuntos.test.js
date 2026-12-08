@@ -5,6 +5,7 @@ import {
     estructurarConjunto,
     formatearConjunto,
     interpretarCondicion,
+    ordenarFamilia,
     valorDeSolucion
 } from "../app/src/analisis/conjuntos.js";
 
@@ -50,9 +51,36 @@ test("rechaza lo que no entiende", () => {
 });
 
 test("extrae el valor de una solución", () => {
-    assert.equal(valorDeSolucion("x = k_{1} π + 1 / 2 π"), "k_{1} π + 1 / 2 π");
+    assert.equal(valorDeSolucion("x = k_{1} π + 1 / 2 π"), "1 / 2 π + k_{1} π");
     assert.equal(valorDeSolucion("x = 2"), "2");
     assert.equal(valorDeSolucion("2"), "2");
+});
+
+test("escribe el parámetro entero de la familia al final", () => {
+    assert.equal(ordenarFamilia("k_{1} π + 1 / 2 π"), "1 / 2 π + k_{1} π");
+    assert.equal(ordenarFamilia("k_{1} π"), "k_{1} π");
+    assert.equal(ordenarFamilia("2 k_{1} π - π / 6"), "-π / 6 + 2 k_{1} π");
+    assert.equal(ordenarFamilia("1 / 2 π + k_{1} π"), "1 / 2 π + k_{1} π");
+});
+
+test("ordena familias sin tocar lo que no es una suma", () => {
+    // Un producto (o una suma dentro de un producto) se deja tal cual.
+    assert.equal(ordenarFamilia("π (2 k_{1} + 1)"), "π (2 k_{1} + 1)");
+    // Sin parámetro entero no hay nada que ordenar.
+    assert.equal(ordenarFamilia("1 / 2 π"), "1 / 2 π");
+    assert.equal(ordenarFamilia("0"), "0");
+    // Dos familias: no hay una parte constante que adelantar.
+    assert.equal(ordenarFamilia("k_{1} π + k_{2} π"), "k_{1} π + k_{2} π");
+    // Solo signos de la parte con parámetro.
+    assert.equal(ordenarFamilia("-k_{1} π + 1 / 2 π"), "1 / 2 π - k_{1} π");
+});
+
+test("una cota que es familia también se ordena", () => {
+    assert.deepEqual(interpretarCondicion("k_{1} π + 1 / 2 π > x"), {
+        punto: null,
+        inferior: null,
+        superior: { valor: "1 / 2 π + k_{1} π", incluido: false }
+    });
 });
 
 test("formatea intervalos acotados y semirrectas", () => {
