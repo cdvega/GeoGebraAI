@@ -12,6 +12,7 @@
 import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
 import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
 import { formatearValor } from "./extremos.js";
+import { conSangria } from "./lineas.js";
 
 const ARRIBA = Object.freeze({
     etiqueta: "Cóncava hacia arriba",
@@ -68,6 +69,22 @@ function lineaDeInflexion(punto) {
         return `Punto de inflexión en ${punto.crudo}.`;
     }
 
+    // Familia de inflexiones. Con ordenada: `(kπ, 0), k ∈ ℤ`; sin ella:
+    // `x = kπ, k ∈ ℤ`.
+    if (punto.familia) {
+        if (punto.y !== null && punto.y !== undefined) {
+            return {
+                latex: `\\text{Puntos de inflexión en }\\left(${latexDeValorCAS(punto.x)}, ${latexDeValorCAS(punto.y)}\\right),\\ k \\in \\mathbb{Z}`,
+                texto: `Puntos de inflexión en (${punto.x}, ${punto.y}), k ∈ ℤ.`
+            };
+        }
+
+        return {
+            latex: `\\text{Puntos de inflexión en } x = ${latexDeValorCAS(punto.x, { conParametros: true })}`,
+            texto: `Puntos de inflexión en x = ${punto.x}.`
+        };
+    }
+
     return {
         latex: `\\text{Punto de inflexión en }\\left(${latexDeValorCAS(punto.x)}, ${latexDeValorCAS(punto.y)}\\right)`,
         texto: `Punto de inflexión en ${formatearPunto(punto)}.`
@@ -89,6 +106,19 @@ function lineasDeInflexion(inflexion) {
 }
 
 /**
+ * Cabecera de la vuelta analizada: `Concavidad en (0, 2π):`.
+ *
+ * Solo cubre las concavidades; los puntos de inflexión se escriben fuera de la
+ * sección, porque el CAS los da como familia válida en todo ℝ.
+ */
+function cabeceraDeVuelta(vuelta) {
+    return {
+        latex: `\\text{Concavidad en } \\left(0, ${latexDeValorCAS(vuelta)}\\right)\\text{:}`,
+        texto: `Concavidad en (0, ${vuelta}):`
+    };
+}
+
+/**
  * Convierte el informe en líneas para el panel.
  */
 export function lineasDeCurvatura(informe) {
@@ -107,9 +137,18 @@ export function lineasDeCurvatura(informe) {
             break;
     }
 
-    return [
-        lineaDeLado(informe.arriba, ARRIBA),
-        lineaDeLado(informe.abajo, ABAJO),
-        ...lineasDeInflexion(informe.inflexion)
-    ];
+    const arriba = lineaDeLado(informe.arriba, ARRIBA);
+    const abajo = lineaDeLado(informe.abajo, ABAJO);
+    const inflexiones = lineasDeInflexion(informe.inflexion);
+
+    if (informe.vuelta) {
+        return [
+            cabeceraDeVuelta(informe.vuelta),
+            conSangria(arriba),
+            conSangria(abajo),
+            ...inflexiones
+        ];
+    }
+
+    return [arriba, abajo, ...inflexiones];
 }

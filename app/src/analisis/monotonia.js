@@ -10,11 +10,18 @@
  * La respuesta tiene el mismo formato que el dominio (`{x < -1, x > 1}`), así
  * que se normaliza con `normalizarConjunto`. Si el CAS no responde, ese lado
  * queda como «sin datos»; nunca se inventa un intervalo.
+ *
+ * Funciones periódicas: el CAS resuelve las inecuaciones trigonométricas dentro
+ * de un periodo y escribe los trozos que tocan los extremos como semirrectas
+ * (`x < ½π` significa `(0, ½π)` y `x > 3/2π` significa `(3/2π, 2π)`). Con el
+ * periodo `T` se recortan a la vuelta `(0, T)` y el panel encabeza la línea con
+ * «Monotonía en (0, T):».
  */
 
 import { VARIABLE } from "../matematicas/index.js";
 import { consultarCAS } from "../geogebra/cas.js";
-import { normalizarConjunto } from "./dominio.js";
+import { intersecarConElDominio, normalizarConjunto } from "./dominio.js";
+import { recortarALaVuelta } from "./conjuntos.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
@@ -73,9 +80,15 @@ function estadoGlobal(creciente, decreciente) {
  *   · estado       → ok | parcial | sin-monotonia | no-disponible | error
  *   · creciente    → { estado, condiciones }  (condiciones del CAS)
  *   · decreciente  → { estado, condiciones }
+ *   · periodico    → true si las condiciones se han recortado a una vuelta
+ *   · vuelta       → periodo de la vuelta (solo si es periódica)
  *   · advertencias → fallos concretos de las consultas
  */
-export function analizarMonotonia(api, modelo, { id = 1 } = {}) {
+export function analizarMonotonia(api, modelo, {
+    id = 1,
+    informePeriodo = null,
+    informeDominio = null
+} = {}) {
     const informe = {
         estado: "ok",
         creciente: { estado: "ok", condiciones: [] },
@@ -91,10 +104,42 @@ export function analizarMonotonia(api, modelo, { id = 1 } = {}) {
     }
 
     const nombre = nombreDeFuncion(id);
+    const vuelta = informePeriodo?.estado === "ok" ? informePeriodo.periodo : null;
 
     informe.creciente = resolverLado(api, nombre, ">");
     informe.decreciente = resolverLado(api, nombre, "<");
+
+    // La derivada puede existir fuera del dominio (`ln(x)`): se recorta a él.
+    if (informe.creciente.estado === "ok") {
+        informe.creciente.condiciones = intersecarConElDominio(
+            api,
+            informe.creciente.condiciones,
+            informeDominio
+        );
+    }
+
+    if (informe.decreciente.estado === "ok") {
+        informe.decreciente.condiciones = intersecarConElDominio(
+            api,
+            informe.decreciente.condiciones,
+            informeDominio
+        );
+    }
+
     informe.estado = estadoGlobal(informe.creciente, informe.decreciente);
+
+    if (vuelta !== null && informe.creciente.estado === "ok"
+        && informe.decreciente.estado === "ok") {
+        const creciente = recortarALaVuelta(informe.creciente.condiciones, vuelta);
+        const decreciente = recortarALaVuelta(informe.decreciente.condiciones, vuelta);
+
+        if (creciente !== null && decreciente !== null) {
+            informe.periodico = true;
+            informe.vuelta = vuelta;
+            informe.creciente.condiciones = creciente;
+            informe.decreciente.condiciones = decreciente;
+        }
+    }
 
     if (informe.creciente.estado !== "ok") {
         informe.advertencias.push({

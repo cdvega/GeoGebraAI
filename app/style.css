@@ -449,6 +449,12 @@ html.con-paleta .paleta-matematica {
     color: #1f2933;
 }
 
+/* Línea hija de la cabecera anterior (por ejemplo, las de
+   «Monotonía en (0, 2π):» y «Concavidad en (0, 2π):»). */
+.analysis-line--sangria {
+    padding-left: 1.4em;
+}
+
 /* KaTeX escala su contenido a 1.21em por defecto. Se neutraliza para que las
    fórmulas y el texto llano tengan exactamente la misma talla. */
 .analysis-line .katex {

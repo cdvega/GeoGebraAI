@@ -468,3 +468,74 @@ export function formatearConjunto(condiciones, exclusiones = []) {
 
     return conExclusiones(baseDeConjunto(estructura), estructura.exclusiones);
 }
+
+/**
+ * Condición de un intervalo escrita como la entiende `interpretarCondicion`
+ * (`0 < x < 1 / 2 π`, `x < 2 π`…).
+ */
+function condicionDeIntervalo(inferior, superior) {
+    if (inferior === null) {
+        return `x ${superior.incluido ? "≤" : "<"} ${superior.valor}`;
+    }
+
+    if (superior === null) {
+        return `x ${inferior.incluido ? "≥" : ">"} ${inferior.valor}`;
+    }
+
+    return `${inferior.valor} ${inferior.incluido ? "≤" : "<"} x ${superior.incluido ? "≤" : "<"} ${superior.valor}`;
+}
+
+/**
+ * Recorta una condición del CAS a la vuelta `(0, T)`.
+ *
+ * El CAS resuelve las inecuaciones periódicas dentro de un periodo y escribe
+ * los trozos que tocan los extremos como semirrectas: `x < 1 / 2 π` es
+ * `(0, 1 / 2 π)` y `x > 3 / 2 π` es `(3 / 2 π, T)`. Se cierran con los extremos
+ * de la vuelta, en abierto.
+ *
+ * Devuelve null si la condición no es un intervalo o es un punto (entonces no
+ * se puede presentar como una vuelta).
+ */
+function recortarCondicion(condicion, vuelta) {
+    const intervalo = interpretarCondicion(condicion);
+
+    if (intervalo === null || intervalo.punto) {
+        return null;
+    }
+
+    const inferior = intervalo.inferior === null
+        ? { valor: "0", incluido: false }
+        : intervalo.inferior;
+
+    const superior = intervalo.superior === null
+        ? { valor: vuelta, incluido: false }
+        : intervalo.superior;
+
+    return condicionDeIntervalo(inferior, superior);
+}
+
+/**
+ * Recorta las condiciones de un lado a una vuelta `(0, T)`. Devuelve null si
+ * alguna no se puede recortar, para no presentar una vuelta incompleta.
+ *
+ * Lo comparten la monotonía y la curvatura de las funciones periódicas.
+ */
+export function recortarALaVuelta(condiciones, vuelta) {
+    if (condiciones.length === 0) {
+        return [];
+    }
+
+    const recortadas = [];
+
+    for (const condicion of condiciones) {
+        const recortada = recortarCondicion(condicion, vuelta);
+
+        if (recortada === null) {
+            return null;
+        }
+
+        recortadas.push(recortada);
+    }
+
+    return recortadas;
+}

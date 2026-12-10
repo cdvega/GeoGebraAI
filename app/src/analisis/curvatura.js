@@ -12,12 +12,19 @@
  * se normaliza con `normalizarConjunto`; los puntos se interpretan con
  * `normalizarPuntos` (el mismo parser tolerante que el análisis de extremos).
  * Si el CAS no responde, esa parte queda como «sin datos»; nunca se inventa.
+ *
+ * Funciones periódicas: con el periodo `T` las concavidades se recortan a la
+ * vuelta `(0, T)` (el CAS las resuelve dentro de un periodo y escribe los
+ * trozos que tocan los extremos como semirrectas), igual que la monotonía.
+ * Los puntos de inflexión se dejan como los devuelve el CAS.
  */
 
 import { VARIABLE } from "../matematicas/index.js";
 import { consultarCAS } from "../geogebra/cas.js";
-import { normalizarConjunto } from "./dominio.js";
+import { intersecarConElDominio, normalizarConjunto } from "./dominio.js";
 import { normalizarPuntos } from "./puntos.js";
+import { ordenarFamilia, recortarALaVuelta, valorDeSolucion } from "./conjuntos.js";
+import { interpretarResultado } from "./limites.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
@@ -63,7 +70,91 @@ function resolverInflexion(api, nombre) {
         return { estado: "indeterminado", puntos: [] };
     }
 
-    return { estado: "ok", puntos };
+    return {
+        estado: "ok",
+        puntos: puntos.map(punto => (punto.crudo === undefined
+            ? normalizarPuntoDeInflexion(api, punto)
+            : punto))
+    };
+}
+
+/** Devuelve el valor numérico de un texto del CAS, o null si es simbólico. */
+function aNumero(texto) {
+    const resultado = interpretarResultado(texto);
+
+    return resultado.tipo === "numero" ? resultado.valor : null;
+}
+
+/**
+ * Ordenada de una familia reducida por el CAS: `tan(k π)` → `0`. Si no se
+ * reduce a un número, devuelve null: nunca se muestra una expresión a medio
+ * simplificar.
+ */
+function ordenadaSimplificada(api, ordenada) {
+    const respuesta = consultarCAS(api, `Simplify(${ordenada})`);
+
+    if (respuesta.estado !== "ok" || aNumero(respuesta.valor) === null) {
+        return null;
+    }
+
+    return respuesta.valor.trim();
+}
+
+/**
+ * Punto de `InflectionPoint` listo para el informe.
+ *
+ * Con las dos coordenadas numéricas es un punto normal. Si alguna es
+ * simbólica es una familia (`tan(x)` devuelve `(k π, tan(k π))`): la abscisa
+ * se ordena con `ordenarFamilia` y la ordenada se simplifica con el CAS.
+ */
+function normalizarPuntoDeInflexion(api, punto) {
+    if (aNumero(punto.x) !== null && aNumero(punto.y) !== null) {
+        return { x: punto.x, y: punto.y };
+    }
+
+    return {
+        familia: true,
+        x: ordenarFamilia(punto.x),
+        y: ordenadaSimplificada(api, punto.y)
+    };
+}
+
+/**
+ * Respaldo de los puntos de inflexión cuando `InflectionPoint` no devuelve
+ * ninguno (funciones no polinómicas, como sen(x)).
+ *
+ * Se buscan las raíces de la segunda derivada: `Solve` resuelve la ecuación
+ * con el parámetro entero (`{x = k_{1} π}`). Solo se aceptan las que llevan `k`:
+ * un cero numérico de f'' puede no ser punto de inflexión (`x^4`), así que esos
+ * se dejan para `InflectionPoint`. La ordenada queda sin calcular, como en las
+ * familias de los extremos.
+ */
+function agregarPuntosFamiliares(api, nombre, informe) {
+    const respuesta = consultarCAS(api, `Solve(${nombre}''(x) = 0, ${VARIABLE})`);
+
+    if (respuesta.estado !== "ok") {
+        return;
+    }
+
+    const conjunto = normalizarConjunto(respuesta.valor);
+
+    if (conjunto === null) {
+        return;
+    }
+
+    conjunto.forEach(condicion => {
+        if (!/^x\s*=/.test(condicion)) {
+            return;
+        }
+
+        const valorX = valorDeSolucion(condicion);
+
+        if (valorX === "" || aNumero(valorX) !== null) {
+            return;
+        }
+
+        informe.inflexion.puntos.push({ familia: true, x: valorX, y: null });
+    });
 }
 
 function estadoGlobal(arriba, abajo, inflexion) {
@@ -99,9 +190,15 @@ function estadoGlobal(arriba, abajo, inflexion) {
  *   · arriba     → { estado, condiciones }   (cóncava hacia arriba)
  *   · abajo      → { estado, condiciones }   (cóncava hacia abajo)
  *   · inflexion  → { estado, puntos }
+ *   · periodico  → true si las concavidades se han recortado a una vuelta
+ *   · vuelta     → periodo de la vuelta (solo si es periódica)
  *   · advertencias
  */
-export function analizarCurvatura(api, modelo, { id = 1 } = {}) {
+export function analizarCurvatura(api, modelo, {
+    id = 1,
+    informePeriodo = null,
+    informeDominio = null
+} = {}) {
     const informe = {
         estado: "ok",
         arriba: { estado: "ok", condiciones: [] },
@@ -122,7 +219,46 @@ export function analizarCurvatura(api, modelo, { id = 1 } = {}) {
     informe.arriba = resolverLado(api, nombre, ">");
     informe.abajo = resolverLado(api, nombre, "<");
     informe.inflexion = resolverInflexion(api, nombre);
+
+    // La derivada puede existir fuera del dominio (`ln(x)`): se recorta a él.
+    if (informe.arriba.estado === "ok") {
+        informe.arriba.condiciones = intersecarConElDominio(
+            api,
+            informe.arriba.condiciones,
+            informeDominio
+        );
+    }
+
+    if (informe.abajo.estado === "ok") {
+        informe.abajo.condiciones = intersecarConElDominio(
+            api,
+            informe.abajo.condiciones,
+            informeDominio
+        );
+    }
+
+    // `InflectionPoint` no resuelve las funciones no polinómicas: si no devuelve
+    // puntos, se buscan las raíces de f'' en familia.
+    if (informe.inflexion.estado === "ok" && informe.inflexion.puntos.length === 0) {
+        agregarPuntosFamiliares(api, nombre, informe);
+    }
+
     informe.estado = estadoGlobal(informe.arriba, informe.abajo, informe.inflexion);
+
+    const vuelta = informePeriodo?.estado === "ok" ? informePeriodo.periodo : null;
+
+    if (vuelta !== null && informe.arriba.estado === "ok"
+        && informe.abajo.estado === "ok") {
+        const arriba = recortarALaVuelta(informe.arriba.condiciones, vuelta);
+        const abajo = recortarALaVuelta(informe.abajo.condiciones, vuelta);
+
+        if (arriba !== null && abajo !== null) {
+            informe.periodico = true;
+            informe.vuelta = vuelta;
+            informe.arriba.condiciones = arriba;
+            informe.abajo.condiciones = abajo;
+        }
+    }
 
     if (informe.arriba.estado !== "ok") {
         informe.advertencias.push({

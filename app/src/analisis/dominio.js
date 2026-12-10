@@ -383,3 +383,51 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
         ? analizarNormal(api, modelo, unidadAngular)
         : analizarTramos(api, modelo, unidadAngular);
 }
+
+/**
+ * Recorta una lista de condiciones al **dominio** de la función.
+ *
+ * La derivada puede existir fuera del dominio de f (`ln(x)`: `f_1'(x) = 1 / x`
+ * vale también para `x < 0`), así que la monotonía y la curvatura se
+ * intersecan con el dominio ya resuelto. Cada condición se cruza con cada trozo
+ * del dominio, porque el dominio es una **unión** (`1 / x`: `x < 0` ∪ `x > 0`)
+ * y unirlos con ∧ daría el conjunto vacío.
+ *
+ * Devuelve las condiciones originales si el dominio no tiene restricciones, si
+ * no hay nada que recortar o si alguna consulta no responde (todo o nada, para
+ * no mezclar recortado con sin recortar).
+ */
+export function intersecarConElDominio(api, condiciones, informeDominio) {
+    const dominio = Array.isArray(informeDominio?.condiciones)
+        ? informeDominio.condiciones
+        : [];
+
+    if (condiciones.length === 0 || dominio.length === 0) {
+        return condiciones;
+    }
+
+    const recortadas = [];
+
+    for (const condicion of condiciones) {
+        for (const trozo of dominio) {
+            const respuesta = consultarCAS(
+                api,
+                `Solve((${condicion}) ∧ (${trozo}), ${VARIABLE})`
+            );
+
+            if (respuesta.estado !== "ok") {
+                return condiciones;
+            }
+
+            const conjunto = normalizarConjunto(respuesta.valor);
+
+            if (conjunto === null) {
+                return condiciones;
+            }
+
+            recortadas.push(...conjunto);
+        }
+    }
+
+    return [...new Set(recortadas)];
+}

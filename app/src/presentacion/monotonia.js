@@ -4,11 +4,14 @@
  * Solo formatea el informe de `analisis/monotonia.js`: no calcula ni resuelve.
  * Los intervalos se escriben con la misma maquinaria que el dominio
  * (`estructurarConjunto` + `latexDeConjunto` para KaTeX, `formatearConjunto`
- * como texto de reserva).
+ * como texto de reserva). En una función periódica se antepone una cabecera con
+ * la vuelta analizada (`Monotonía en (0, 2π):`), porque las condiciones son las
+ * de ese periodo.
  */
 
 import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
-import { latexDeConjunto } from "./latexConjunto.js";
+import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
+import { conSangria } from "./lineas.js";
 
 const CRECIENTE = Object.freeze({
     etiqueta: "Creciente",
@@ -47,6 +50,16 @@ function lineaDeLado(lado, config) {
 }
 
 /**
+ * Cabecera de la vuelta analizada: `Monotonía en (0, 2π):`.
+ */
+function cabeceraDeVuelta(vuelta) {
+    return {
+        latex: `\\text{Monotonía en } \\left(0, ${latexDeValorCAS(vuelta)}\\right)\\text{:}`,
+        texto: `Monotonía en (0, ${vuelta}):`
+    };
+}
+
+/**
  * Convierte el informe en líneas para el panel.
  */
 export function lineasDeMonotonia(informe) {
@@ -65,8 +78,14 @@ export function lineasDeMonotonia(informe) {
             break;
     }
 
-    return [
+    const lineas = [
         lineaDeLado(informe.creciente, CRECIENTE),
         lineaDeLado(informe.decreciente, DECRECIENTE)
     ];
+
+    if (informe.vuelta) {
+        return [cabeceraDeVuelta(informe.vuelta), ...lineas.map(conSangria)];
+    }
+
+    return lineas;
 }

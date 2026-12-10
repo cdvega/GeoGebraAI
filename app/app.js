@@ -1216,9 +1216,13 @@ function analizarExtremosSeguro(api, modelo) {
  * Calcula la monotonía y la convierte en líneas del panel. Un fallo no debe
  * vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function lineasDeMonotoniaSeguras(api, modelo) {
+function lineasDeMonotoniaSeguras(api, modelo, informeDominio, informePeriodo) {
     try {
-        const informe = analizarMonotonia(api, modelo, { id: 1 });
+        const informe = analizarMonotonia(api, modelo, {
+            id: 1,
+            informePeriodo,
+            informeDominio
+        });
 
         return lineasDeMonotonia(informe);
     } catch (error) {
@@ -1232,9 +1236,13 @@ function lineasDeMonotoniaSeguras(api, modelo) {
  * Analiza la curvatura y devuelve el informe y sus líneas. Un fallo no debe
  * vaciar el resto del análisis: se devuelve una línea de aviso.
  */
-function analizarCurvaturaSeguro(api, modelo) {
+function analizarCurvaturaSeguro(api, modelo, informeDominio, informePeriodo) {
     try {
-        const informe = analizarCurvatura(api, modelo, { id: 1 });
+        const informe = analizarCurvatura(api, modelo, {
+            id: 1,
+            informePeriodo,
+            informeDominio
+        });
 
         return { informe, lineas: lineasDeCurvatura(informe) };
     } catch (error) {
@@ -1374,9 +1382,19 @@ function refrescarAnalisis() {
         );
         const cortes = analizarCortesSeguro(api, modelo);
         const extremos = analizarExtremosSeguro(api, modelo);
-        const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
-        const curvatura = analizarCurvaturaSeguro(api, modelo);
         const periodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
+        const lineasMonotonia = lineasDeMonotoniaSeguras(
+            api,
+            modelo,
+            informe,
+            periodo.informe
+        );
+        const curvatura = analizarCurvaturaSeguro(
+            api,
+            modelo,
+            informe,
+            periodo.informe
+        );
         const lineasRecorrido = analizarRecorridoSeguro(
             api,
             modelo,
@@ -1478,9 +1496,19 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
         );
         const cortes = analizarCortesSeguro(api, modelo);
         const extremos = analizarExtremosSeguro(api, modelo);
-        const lineasMonotonia = lineasDeMonotoniaSeguras(api, modelo);
-        const curvatura = analizarCurvaturaSeguro(api, modelo);
         const periodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
+        const lineasMonotonia = lineasDeMonotoniaSeguras(
+            api,
+            modelo,
+            informe,
+            periodo.informe
+        );
+        const curvatura = analizarCurvaturaSeguro(
+            api,
+            modelo,
+            informe,
+            periodo.informe
+        );
         const lineasRecorrido = analizarRecorridoSeguro(
             api,
             modelo,
@@ -1603,12 +1631,19 @@ function mostrarAnalisis(lineas, titulo = null) {
 
     lineas.forEach(linea => {
         const parrafo = document.createElement("p");
+        const objeto = linea !== null && typeof linea === "object";
+
         parrafo.className = "analysis-line";
 
-        if (linea !== null && typeof linea === "object" && linea.html !== undefined) {
+        // Las líneas hijas de una cabecera (`Monotonía en (0, 2π):`)
+        // van indentadas.
+        if (objeto && linea.sangria) {
+            parrafo.classList.add("analysis-line--sangria");
+        }
+
+        if (objeto && linea.html !== undefined) {
             parrafo.innerHTML = linea.html;
-        } else if (linea !== null && typeof linea === "object"
-            && typeof linea.latex === "string") {
+        } else if (objeto && typeof linea.latex === "string") {
             const html = latexAHtml(linea.latex);
 
             if (html === null) {
@@ -1616,6 +1651,8 @@ function mostrarAnalisis(lineas, titulo = null) {
             } else {
                 parrafo.innerHTML = `<span class="conjunto">${html}</span>`;
             }
+        } else if (objeto && typeof linea.texto === "string") {
+            parrafo.textContent = linea.texto;
         } else {
             parrafo.textContent = linea;
         }
