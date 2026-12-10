@@ -82,7 +82,10 @@ test("si no se puede clasificar, el extremo se muestra sin tipo", () => {
 
     assert.equal(informe.estado, "ok");
     assert.deepEqual(informe.extremos, [{ x: "2", y: "4", tipo: null }]);
-    assert.deepEqual(lineasDeExtremos(informe), ["Extremo en (2, 4)."]);
+    assert.deepEqual(lineasDeExtremos(informe), [{
+        latex: "\\text{Extremo en }\\left(2, 4\\right)",
+        texto: "Extremo en (2, 4)."
+    }]);
 });
 
 test("presenta máximo y mínimo con coordenadas exactas", () => {
@@ -96,8 +99,14 @@ test("presenta máximo y mínimo con coordenadas exactas", () => {
     const informe = analizarExtremos(api, crearFuncionNormal("x^3/3 - x"));
 
     assert.deepEqual(lineasDeExtremos(informe), [
-        "Máximo en (−1, 2 / 3).",
-        "Mínimo en (1, −2 / 3)."
+        {
+            latex: "\\text{Máximo en }\\left(-1, \\frac{2}{3}\\right)",
+            texto: "Máximo en (−1, 2 / 3)."
+        },
+        {
+            latex: "\\text{Mínimo en }\\left(1, \\frac{-2}{3}\\right)",
+            texto: "Mínimo en (1, −2 / 3)."
+        }
     ]);
 });
 

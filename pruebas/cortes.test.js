@@ -51,8 +51,14 @@ test("una sola raíz se escribe en singular", () => {
     assert.deepEqual(informe.cortesX, ["0"]);
 
     assert.deepEqual(lineasDeCortes(informe), [
-        "Corte con el eje x: x = 0.",
-        "Corte con el eje y: (0, 0)."
+        {
+            latex: "\\text{Corte con el eje x: } x = 0",
+            texto: "Corte con el eje x: x = 0."
+        },
+        {
+            latex: "\\text{Corte con el eje y: } \\left(0, 0\\right)",
+            texto: "Corte con el eje y: (0, 0)."
+        }
     ]);
 });
 
@@ -67,7 +73,10 @@ test("sin raíces reales: conjunto vacío", () => {
     assert.equal(informe.corteY, "1");
     assert.deepEqual(lineasDeCortes(informe), [
         "Sin cortes con el eje x.",
-        "Corte con el eje y: (0, 1)."
+        {
+            latex: "\\text{Corte con el eje y: } \\left(0, 1\\right)",
+            texto: "Corte con el eje y: (0, 1)."
+        }
     ]);
 });
 
@@ -108,6 +117,24 @@ test("sin CAS disponible no se consulta nada", () => {
     assert.deepEqual(lineasDeCortes(informe), [
         "Cortes: sin datos (el CAS no está disponible)."
     ]);
+});
+
+test("las raíces irracionales se dibujan como raíces", () => {
+    const { informe } = informeDe("x^2 - 3", {
+        "Solve(f_1(x) = 0, x)": "{x = -sqrt(3), x = sqrt(3)}",
+        "f_1(0)": "-3"
+    });
+
+    const [cortesX, corteY] = lineasDeCortes(informe);
+
+    assert.deepEqual(cortesX, {
+        latex: "\\text{Cortes con el eje x: } x = -\\sqrt{3}, x = \\sqrt{3}",
+        texto: "Cortes con el eje x: x = −sqrt(3); x = sqrt(3)."
+    });
+    assert.deepEqual(corteY, {
+        latex: "\\text{Corte con el eje y: } \\left(0, -3\\right)",
+        texto: "Corte con el eje y: (0, −3)."
+    });
 });
 
 test("las familias con k se presentan en LaTeX", () => {

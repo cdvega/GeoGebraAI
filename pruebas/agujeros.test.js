@@ -33,9 +33,11 @@ test("(x^2 - 1)/(x - 1): agujero en (1, 2)", () => {
 
     assert.equal(informe.estado, "ok");
     assert.deepEqual(informe.agujeros, [{ x: "1", y: "2" }]);
-    assert.deepEqual(lineasDeAgujeros(informe), [
-        "Discontinuidad evitable en x = 1 (agujero en (1, 2))."
-    ]);
+    assert.deepEqual(lineasDeAgujeros(informe), [{
+        latex: "\\text{Discontinuidad evitable en } x = 1\\text{ (agujero en }"
+            + "\\left(1, 2\\right)\\text{)}",
+        texto: "Discontinuidad evitable en x = 1 (agujero en (1, 2))."
+    }]);
 });
 
 test("1/x: el punto 0 es asíntota, no agujero", () => {

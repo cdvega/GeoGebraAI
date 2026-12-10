@@ -2,9 +2,9 @@
  * Presentación de los cortes con los ejes en el panel.
  *
  * Solo formatea el informe de `analisis/cortes.js`: no calcula ni resuelve.
- * Los valores exactos del CAS se muestran tal cual (`π/2` en lugar de `1.57`).
- * Las familias con el parámetro entero interno (`k_{1} π`) se escriben con
- * KaTeX, igual que las asíntotas verticales y el dominio.
+ * Los valores exactos del CAS se muestran tal cual (`π/2` en lugar de `1.57`) y
+ * se dibujan con KaTeX (`\sqrt{3}`, `\frac{2}{3}`), igual que el dominio y las
+ * asíntotas; las familias añaden `k ∈ ℤ`. El texto queda como reserva.
  */
 
 import { latexDeValorCAS } from "./latexConjunto.js";
@@ -39,25 +39,20 @@ function lineaCortesX(informe) {
         ? "Corte con el eje x"
         : "Cortes con el eje x";
 
-    if (cortesX.some(esFamilia)) {
-        const expresiones = cortesX
-            .map(valor => `x = ${latexDeValorCAS(valor, { conParametros: true })}`)
-            .join(", ");
-        const texto = cortesX
-            .map(valor => `x = ${formatearValor(valor)}`)
-            .join("; ");
-
-        return {
-            latex: `\\text{${etiqueta}: } ${expresiones}`,
-            texto: `${etiqueta}: ${texto}.`
-        };
-    }
+    // Las raíces se dibujan con KaTeX (una raíz se ve como raíz) y el
+    // texto queda como reserva. Solo las familias añaden `k ∈ ℤ`.
+    const expresiones = cortesX
+        .map(valor => `x = ${latexDeValorCAS(valor, { conParametros: esFamilia(valor) })}`)
+        .join(", ");
 
     const valores = cortesX
         .map(valor => `x = ${formatearValor(valor)}`)
         .join("; ");
 
-    return `${etiqueta}: ${valores}.`;
+    return {
+        latex: `\\text{${etiqueta}: } ${expresiones}`,
+        texto: `${etiqueta}: ${valores}.`
+    };
 }
 
 function lineaCorteY(informe) {
@@ -75,7 +70,10 @@ function lineaCorteY(informe) {
         return "Corte con el eje y: sin datos.";
     }
 
-    return `Corte con el eje y: (0, ${formatearValor(informe.corteY)}).`;
+    return {
+        latex: `\\text{Corte con el eje y: } \\left(0, ${latexDeValorCAS(informe.corteY)}\\right)`,
+        texto: `Corte con el eje y: (0, ${formatearValor(informe.corteY)}).`
+    };
 }
 
 /**

@@ -50,6 +50,18 @@ test("rechaza lo que no entiende", () => {
     assert.equal(interpretarCondicion(""), null);
 });
 
+test("una condición que se cumple para todo x es toda la recta", () => {
+    const recta = { punto: null, inferior: null, superior: null };
+
+    assert.deepEqual(interpretarCondicion("x = x"), recta);
+    assert.deepEqual(interpretarCondicion("x"), recta);
+    assert.equal(formatearConjunto(["x = x"]), "ℝ");
+    assert.deepEqual(estructurarConjunto(["x = x"]), {
+        tipo: "recta",
+        exclusiones: []
+    });
+});
+
 test("extrae el valor de una solución", () => {
     assert.equal(valorDeSolucion("x = k_{1} π + 1 / 2 π"), "1 / 2 π + k_{1} π");
     assert.equal(valorDeSolucion("x = 2"), "2");

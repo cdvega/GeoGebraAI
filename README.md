@@ -3,7 +3,7 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (5, incluidas las **funciones periódicas** acotadas y con asíntotas), los **agujeros** (6), las **condiciones con parámetros en el dominio** (13.7) y el **periodo** (7, con verificación de candidatos) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **337 pruebas en verde**; caché `?v=20260612z`. El **periodo está confirmado** en el dispositivo (`sen(x)=2π`, `sen(3x)=2π/3`, `tan(x)=π`) y se han retirado los logs de diagnóstico. Ver §13.8 y §14–§17.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (5, incluidas las **funciones periódicas** acotadas y con asíntotas), los **agujeros** (6), las **condiciones con parámetros en el dominio** (13.7) y el **periodo** (7, con verificación de candidatos) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **341 pruebas en verde**; caché `?v=20260612ze`. El **periodo está confirmado** en el dispositivo (`sen(x)=2π`, `sen(3x)=2π/3`, `tan(x)=π`) y se han retirado los logs de diagnóstico. Ver §13.8 y §14–§17.
 
 ## 1. Descripción del proyecto
 
@@ -211,12 +211,12 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 - `parametros.js`: escribe la línea de parámetros del panel (`a = 2; b = −1`), redondeando el ruido de coma flotante. Solo formatea: no calcula ni inventa valores.
 - `fronteras.js`: escribe en el panel las discontinuidades de las fronteras (salto, evitable, asíntota vertical) y omite las continuas. Solo formatea el informe de `analisis/fronteras.js`.
 - `asintotas.js`: escribe las asíntotas verticales, horizontales y oblicuas, con los valores exactos del CAS (`π/2` en lugar de `1.57`) y el lado del infinito cuando los dos lados difieren. Exporta los rótulos (`x = 0`, `y = 4`, `y = x`) para que la recta dibujada y el panel usen exactamente el mismo texto. Las familias verticales se presentan con KaTeX (`x = kπ + π/2, k ∈ ℤ`), igual que el dominio. Solo formatea el informe de `analisis/asintotas.js`.
-- `cortes.js`: escribe los cortes con los ejes (`Corte con el eje x: x = −1; x = 1`, `Corte con el eje y: (0, 1)`), con los valores exactos del CAS y las familias con `k` en KaTeX. Distingue «sin cortes», «no definida en x = 0» y «sin datos». Solo formatea el informe de `analisis/cortes.js`.
-- `extremos.js`: escribe cada extremo en su propia línea (`Máximo en (−1, 2/3).`, `Mínimo en (1, −2/3).`, `Extremo en (…).` cuando no se pudo clasificar), con las coordenadas exactas del CAS. Solo formatea el informe de `analisis/extremos.js`.
+- `cortes.js`: escribe los cortes con los ejes (`Corte con el eje x: x = √3`, `Corte con el eje y: (0, −3)`), con los valores exactos del CAS **todos en KaTeX** (las familias añaden `k ∈ ℤ`), y distingue «sin cortes», «no definida en x = 0» y «sin datos». Solo formatea el informe de `analisis/cortes.js`.
+- `extremos.js`: escribe cada extremo en su propia línea (`Máximo en (−1, 2/3)`, `Mínimo en (1, −2/3)`, `Extremo en (…)` cuando no se pudo clasificar), con las coordenadas exactas del CAS **en KaTeX**. Solo formatea el informe de `analisis/extremos.js`.
 - `monotonia.js`: escribe los intervalos de crecimiento y decrecimiento con la misma maquinaria que el dominio (`estructurarConjunto` + `latexDeConjunto` para KaTeX), con el texto de reserva de `formatearConjunto`. Solo formatea el informe de `analisis/monotonia.js`.
-- `curvatura.js`: escribe las concavidades hacia arriba y hacia abajo (con la misma maquinaria que la monotonía) y una línea por punto de inflexión (`Punto de inflexión en (0, 0).`). Solo formatea el informe de `analisis/curvatura.js`.
+- `curvatura.js`: escribe las concavidades hacia arriba y hacia abajo, cada una con el signo de su forma entre paréntesis (`Cóncava hacia arriba (⌣) en (0, +∞)`, `Cóncava hacia abajo (⌢) en (-∞, 0)`, con `\smile` y `\frown` en KaTeX), con la misma maquinaria que la monotonía, y una línea por punto de inflexión (`Punto de inflexión en (0, 0)`, con las coordenadas en KaTeX). Solo formatea el informe de `analisis/curvatura.js`.
 - `recorrido.js`: escribe `Recorrido: [0, +∞)` con la misma maquinaria que el dominio (`latexDeConjunto`) y texto de reserva. Solo formatea el informe de `analisis/recorrido.js`.
-- `agujeros.js`: escribe `Discontinuidad evitable en x = 1 (agujero en (1, 2)).` por cada agujero; no añade ruido cuando no hay ninguno. Solo formatea el informe de `analisis/agujeros.js`.
+- `agujeros.js`: escribe `Discontinuidad evitable en x = 1 (agujero en (1, 2))` por cada agujero, con las coordenadas en KaTeX; no añade ruido cuando no hay ninguno. Solo formatea el informe de `analisis/agujeros.js`.
 - `periodo.js`: escribe `Periodo: 2π` con KaTeX y texto de reserva, y no muestra nada si no se ha hallado un periodo. Solo formatea el informe de `analisis/periodo.js`.
 
 El panel usa el mismo LaTeX que la leyenda de la vista gráfica (`geogebra/latex.js`) y lo dibuja con **KaTeX**: `textoLeyenda()` para el título de la función, `latexDeConjunto()` para el dominio y `latexDeValorCAS()` para las familias de asíntotas verticales. La línea de parámetros es texto plano (`presentacion/parametros.js`). Si KaTeX no estuviera disponible, el panel cae al texto plano (la forma `informe.conjunto`, los rótulos de las asíntotas y el texto escrito por el usuario), sin romper la representación.
@@ -439,6 +439,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `Solve(<condición1> ∧ <condición2>, x)` combina y simplifica: `(x - 1 ≠ 0) ∧ (x ≥ 0)` → `{0 ≤ x < 1, x > 1}`. | Basta una consulta por función para todo el dominio. |
 | El CAS devuelve desigualdades encadenadas cuando las hay: `{0 ≤ x ≤ 2}`. | El normalizador las acepta tal cual; no se separan. |
 | Al preguntar por la **ecuación** (no la inecuación) se obtiene la solución general con `k_{1}`: `Solve(cos(x) = 0, x)` → `{x = k_{1} π + 1 / 2 π}`. | La tangente se resuelve por exclusión; su dominio no queda recortado a un periodo. |
+| Una inecuación que se cumple para **todo x** llega como la tautología `{x = x}` (visto en el panel con `x^2`: `Solve(f_1''(x) > 0, x)`). | `analisis/conjuntos.js` la lee como toda la recta (ℝ), no como el punto `x`: `x^2` muestra «Cóncava hacia arriba (⌣) en ℝ» y `e^x` «Creciente en ℝ». |
 | La disyunción `∨` dentro de `Solve` no se ha comprobado. | El dominio de las funciones a trozos se resuelve con una consulta por tramo y la unión se hace en `conjuntos.js`. |
 | El teclado matemático de GeoGebra **no se desactiva con un booleano**: `showKeyboardOnFocus` se lee como cadena (`"false"`, `"true"`, `"auto"`) y `auto` lo mantiene abierto hasta que el usuario lo cierre. Además, con `perspective: "G"` (solo vista gráfica) `detachKeyboard` en `auto` lo engancha al `<body>`, fuera de `#geogebra-container`, y su clase CSS no está documentada. | Se pasa `showKeyboardOnFocus: "false"` y `detachKeyboard: true`, y un CSS global oculta los contenedores con `keyboard` en la clase o el identificador dentro del applet y entre los hijos de `<body>`. En iOS, además, los campos del applet son `readonly` y se les retira el foco. |
 | Safari iOS añade una **barra de accesorios** (↑ ↓ ✓) sobre el teclado para cualquier elemento editable y **no respeta `inputmode="none"`**. | En iOS e iPadOS los campos son `readonly`: no aparecen ni teclado ni barra, y la escritura se hace con la paleta completa (123 / abc / fn). Un respaldo de `keydown` mantiene operativo un teclado físico. |
@@ -707,7 +708,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 - 3.4: panel definitivo. La presentación del dominio se ha extraído a `app/src/presentacion/dominio.js` (función pura, probada con API falsa), con los textos y estados unificados (incluido el estado `parcial` y el mensaje de error «Dominio: error al consultar el CAS.»). El renderizado de KaTeX sigue en `app.js`, que sólo pinta los informes.
 - 13.7: el dominio comprueba las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`, denominadores parámetro). Se conservan completas en `condiciones.js` y, si el CAS responde `false` con el valor del deslizador, el dominio queda vacío (∅).
 
-**Estado de pruebas:** `npm test` en verde con **337 pruebas**. Caché de la aplicación: `?v=20260612z`.
+**Estado de pruebas:** `npm test` en verde con **341 pruebas**. Caché de la aplicación: `?v=20260612ze`.
 
 **Pendiente de confirmación del usuario**
 
@@ -734,7 +735,7 @@ No se pasa a la sub-etapa siguiente hasta que el usuario confirme la anterior.
 **Para retomar en un chat nuevo**
 
 1. Leer los apartados 13.8 y 14–17 (este documento describe el estado real).
-2. Ejecutar `npm test` (debe dar **337 en verde**).
+2. Ejecutar `npm test` (debe dar **341 en verde**).
 3. Abrir con Live Server y revisar el resto (asíntotas + `.ggb`, recorrido, agujeros); el **periodo ya está confirmado** en el dispositivo.
 4. Revisar el resto (asíntotas + `.ggb`, recorrido, agujeros) sin reabrir lo ya verificado y anotar cualquier formato real del CAS en §6.3.
 

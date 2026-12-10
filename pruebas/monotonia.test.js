@@ -49,6 +49,25 @@ test("x^3/3 - x: crece a los lados y decrece en el centro", () => {
     assert.equal(decrece.texto, "Decreciente en (-1, 1).");
 });
 
+test("e^x: la tautología {x = x} del CAS es toda la recta", () => {
+    const api = apiQueResponde({
+        "Solve(f_1'(x) > 0, x)": "{x = x}",
+        "Solve(f_1'(x) < 0, x)": "{}"
+    });
+
+    const informe = analizarMonotonia(api, crearFuncionNormal("e^x"));
+
+    assert.equal(informe.estado, "ok");
+
+    const [crece, decrece] = lineasDeMonotonia(informe);
+
+    assert.deepEqual(crece, {
+        latex: "\\text{Creciente en } \\mathbb{R}",
+        texto: "Creciente en ℝ."
+    });
+    assert.equal(decrece, "Sin intervalos de decrecimiento.");
+});
+
 test("una función sin crecimiento ni decrecimiento (constante)", () => {
     const api = apiQueResponde({
         "Solve(f_1'(x) > 0, x)": "{}",

@@ -100,12 +100,33 @@ function conValoresOrdenados(intervalo) {
 }
 
 /**
+ * Intervalo que representa toda la recta. `estructurarConjunto` lo reconoce
+ * y lo escribe como ℝ.
+ */
+function todaLaRecta() {
+    return { punto: null, inferior: null, superior: null };
+}
+
+/**
+ * Indica si una condición del CAS se cumple para todo x.
+ *
+ * El CAS contesta con la tautología `x = x` (o `x ≤ x` / `x ≥ x`) cuando
+ * la inecuación no depende de x: `Solve(f_1''(x) > 0, x)` con `x^2`. Significa
+ * la recta entera, no el punto x.
+ */
+function esTautologia(operador, valor) {
+    return valor === VARIABLE
+        && (operador === "=" || operador === "≤" || operador === "≥");
+}
+
+/**
  * Interpreta una condición del CAS como intervalo.
  *
  *   "x < 1"       → (-∞, 1)
  *   "-1 ≤ x < 3"  → [-1, 3)
  *   "π / 2 > x"   → (-∞, π / 2)
  *   "x = 2"       → punto 2
+ *   "x = x"       → toda la recta (ℝ)
  *
  * Devuelve null si la condición no tiene la forma esperada.
  */
@@ -115,6 +136,12 @@ export function interpretarCondicion(texto) {
     }
 
     const tokens = texto.trim().split(/\s+/).filter(token => token !== "");
+
+    // Una condición que es solo la variable también significa «para todo x».
+    if (tokens.length === 1 && tokens[0] === VARIABLE) {
+        return todaLaRecta();
+    }
+
     const posicion = tokens.indexOf(VARIABLE);
 
     if (posicion === -1) {
@@ -132,6 +159,10 @@ export function interpretarCondicion(texto) {
     }
 
     if (!izquierda && derecha) {
+        if (esTautologia(derecha.operador, derecha.valor)) {
+            return todaLaRecta();
+        }
+
         return conValoresOrdenados(conUnLado(derecha.operador, derecha.valor));
     }
 

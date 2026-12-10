@@ -2,9 +2,10 @@
  * Presentación de los extremos en el panel.
  *
  * Solo formatea el informe de `analisis/extremos.js`: no calcula ni clasifica.
- * Cada extremo se escribe en su propia línea con sus coordenadas exactas. Los
- * extremos que son una familia (periódicos, con el parámetro entero) se
- * escriben con KaTeX e `k ∈ ℤ`, sin tratar de clasificarlos ni dibujarlos.
+ * Cada extremo se escribe en su propia línea con sus coordenadas exactas, como
+ * las del resto del panel (`\left(-1, \frac{2}{3}\right)`). Los extremos que son
+ * una familia (periódicos, con el parámetro entero) se escriben con `k ∈ ℤ`,
+ * sin tratar de clasificarlos ni dibujarlos.
  */
 
 import { latexDeValorCAS } from "./latexConjunto.js";
@@ -17,6 +18,13 @@ export function formatearValor(valor) {
 function formatearPunto(punto) {
     return `(${formatearValor(punto.x)}, ${formatearValor(punto.y)})`;
 }
+
+/** Etiqueta de cada extremo; termina en espacio porque precede al punto. */
+const ETIQUETAS = Object.freeze({
+    maximo: "Máximo en ",
+    minimo: "Mínimo en ",
+    otro: "Extremo en "
+});
 
 function lineaDeExtremo(extremo) {
     if (extremo.crudo !== undefined) {
@@ -39,16 +47,12 @@ function lineaDeExtremo(extremo) {
         };
     }
 
-    const punto = formatearPunto(extremo);
+    const etiqueta = ETIQUETAS[extremo.tipo] ?? ETIQUETAS.otro;
 
-    switch (extremo.tipo) {
-        case "maximo":
-            return `Máximo en ${punto}.`;
-        case "minimo":
-            return `Mínimo en ${punto}.`;
-        default:
-            return `Extremo en ${punto}.`;
-    }
+    return {
+        latex: `\\text{${etiqueta}}\\left(${latexDeValorCAS(extremo.x)}, ${latexDeValorCAS(extremo.y)}\\right)`,
+        texto: `${etiqueta}${formatearPunto(extremo)}.`
+    };
 }
 
 /**

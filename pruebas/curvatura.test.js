@@ -44,13 +44,36 @@ test("x^3/3 - x: concavidad en dos tramos e inflexión en (0, 0)", () => {
     const [arriba, abajo, inflexion] = lineasDeCurvatura(informe);
 
     assert.equal(typeof arriba, "object");
-    assert.match(arriba.latex, /\\text\{Cóncava hacia arriba en \}/);
-    assert.equal(arriba.texto, "Cóncava hacia arriba en (0, +∞).");
+    assert.match(arriba.latex, /\\text\{Cóncava hacia arriba \} \(\\smile\) /);
+    assert.equal(arriba.texto, "Cóncava hacia arriba (⌣) en (0, +∞).");
 
     assert.equal(typeof abajo, "object");
-    assert.equal(abajo.texto, "Cóncava hacia abajo en (-∞, 0).");
+    assert.equal(abajo.texto, "Cóncava hacia abajo (⌢) en (-∞, 0).");
 
-    assert.equal(inflexion, "Punto de inflexión en (0, 0).");
+    assert.deepEqual(inflexion, {
+        latex: "\\text{Punto de inflexión en }\\left(0, 0\\right)",
+        texto: "Punto de inflexión en (0, 0)."
+    });
+});
+
+test("x^2: la tautología {x = x} del CAS es toda la recta", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x = x}",
+        "Solve(f_1''(x) < 0, x)": "{}",
+        "InflectionPoint(f_1)": "{}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^2"));
+
+    assert.equal(informe.estado, "ok");
+
+    const [arriba, abajo] = lineasDeCurvatura(informe);
+
+    assert.deepEqual(arriba, {
+        latex: "\\text{Cóncava hacia arriba } (\\smile) \\text{ en } \\mathbb{R}",
+        texto: "Cóncava hacia arriba (⌣) en ℝ."
+    });
+    assert.equal(abajo, "Sin intervalos de concavidad hacia abajo.");
 });
 
 test("una recta no tiene concavidad ni puntos de inflexión", () => {
@@ -79,8 +102,8 @@ test("un lado indeterminado no vacía el resto", () => {
     assert.equal(informe.estado, "parcial");
     assert.deepEqual(lineasDeCurvatura(informe), [
         {
-            latex: "\\text{Cóncava hacia arriba en } \\left(0, \\infty\\right)",
-            texto: "Cóncava hacia arriba en (0, +∞)."
+            latex: "\\text{Cóncava hacia arriba } (\\smile) \\text{ en } \\left(0, \\infty\\right)",
+            texto: "Cóncava hacia arriba (⌣) en (0, +∞)."
         },
         "Concavidad hacia abajo: sin datos.",
         "Sin puntos de inflexión."
