@@ -498,6 +498,17 @@ functionsContainer.addEventListener("input", event => {
 functionsContainer.addEventListener("keydown", event => {
     const campo = event.target;
 
+    // Intro representa las funciones, igual que el botón «Representar
+    // funciones». Se comprueba antes del filtro de `readonly` para que funcione
+    // también en el iPad con teclado físico, donde los campos son `readonly`
+    // y se escriben con la paleta.
+    if (event.key === "Enter" && !event.isComposing
+        && esCampoDeExpresion(campo)) {
+        event.preventDefault();
+        representarConfiguracion();
+        return;
+    }
+
     // En iOS los campos son `readonly` para que no aparezca el teclado del
     // sistema; este respaldo mantiene operativo un teclado físico (por ejemplo
     // un iPad con teclado Bluetooth).
@@ -758,6 +769,13 @@ if (paletaMatematica) {
 
         if (!boton) return;
 
+        // Tecla «Representar» de la paleta: hace lo mismo que el botón
+        // «Representar funciones».
+        if (boton.hasAttribute("data-representar")) {
+            representarConfiguracion();
+            return;
+        }
+
         if (boton.dataset.diseno) {
             cambiarDiseno(boton.dataset.diseno);
             return;
@@ -793,7 +811,12 @@ if (paletaMatematica) {
 let medidorTexto = null;
 const cursoresSinteticos = new WeakMap();
 
-function esCampoEditable(elemento) {
+/**
+ * Campo en el que se escribe una expresión o un límite: la expresión de una
+ * función, la de un tramo (que comparte la clase `expression-input`) y los
+ * límites del intervalo.
+ */
+function esCampoDeExpresion(elemento) {
     return Boolean(elemento) && Boolean(elemento.classList)
         && (elemento.classList.contains("expression-input")
             || elemento.classList.contains("interval-input"));
@@ -848,7 +871,7 @@ function cursorDeCampo(campo) {
  * Coloca el cursor sintético en la posición de inserción del campo.
  */
 function actualizarCursor(campo) {
-    if (!esIOS || !esCampoEditable(campo)
+    if (!esIOS || !esCampoDeExpresion(campo)
         || typeof getComputedStyle !== "function") {
         return;
     }

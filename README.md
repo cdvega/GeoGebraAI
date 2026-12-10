@@ -91,7 +91,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Carga el módulo principal `app.js`.
 - Contiene el elemento HTML donde se inserta GeoGebra.
 - Define la disposición de la vista gráfica: el contenedor del applet y el panel de análisis, con su botón de plegado en pantallas estrechas. La cabecera del panel indica qué función se analiza («Análisis de la función 1»).
-- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn); solo se muestra en iPhone e iPad. El diseño 123 es un teclado de cuatro filas (números, operaciones, paréntesis, potencia y `x`); abc es un QWERTY de tres filas (`qwertyuiop` / `asdfghjklñ` / `zxcvbnm`) con barra espaciadora ancha al final, y fn agrupa las funciones en tres filas de cinco teclas.
+- Incluye la paleta matemática de la pantalla de configuración, con sus tres diseños de teclado (123, abc, fn); solo se muestra en iPhone e iPad. El diseño 123 es un teclado de cuatro filas (números, operaciones, paréntesis, potencia y `x`); abc es un QWERTY de tres filas (`qwertyuiop` / `asdfghjklñ` / `zxcvbnm`) con barra espaciadora ancha al final, y fn agrupa las funciones en tres filas de cinco teclas. La cabecera de la paleta incluye, en el hueco libre entre los diseños y las teclas de cursor (sin añadir una fila), una tecla **Representar →** que hace lo mismo que el botón «Representar funciones» y se acorta con puntos suspensivos en las pantallas más estrechas.
 
 **app.js**
 
@@ -106,6 +106,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - Pliega y despliega el panel de análisis en pantallas estrechas (clase `abierto` y `aria-expanded`).
 - El panel se actualiza al mover los deslizadores: registra un listener por parámetro y, tras 250 ms sin cambios, vuelve a consultar el dominio y las fronteras con los valores vigentes y muestra la línea `Parámetros: a = 2; b = −1`. La función dibujada sigue siendo paramétrica: los valores no se sustituyen en el dibujo.
 - La tarjeta de la función 1 incluye una nota breve que recuerda que el análisis se calcula sobre la función 1 y que las demás solo se representan.
+- **Intro representa las funciones**, igual que el botón «Representar funciones»: desde cualquier campo de la configuración (la expresión de una función, la de un tramo o los límites del intervalo). Se atiende en el `keydown` del contenedor de funciones y antes del filtro de `readonly`, así que funciona también con un teclado físico en el iPad, donde los campos no son editables. La tecla **Representar →** de la paleta llama a la misma función.
 - Actúa como punto de entrada de la aplicación.
 
 **style.css**
