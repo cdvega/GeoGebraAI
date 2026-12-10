@@ -145,21 +145,28 @@ html.con-paleta .paleta-matematica {
     gap: 6px;
 }
 
-/* Tecla de acción de la paleta: ocupa el hueco libre de la primera línea,
-   entre los diseños y las teclas de cursor, en lugar de añadir una fila.
-   En las pantallas más estrechas se acorta con puntos suspensivos, sin
-   empujar al resto de botones. */
-.paleta-cabecera > .paleta-representar {
-    flex: 1 1 auto;
+/* Grupo derecho de la primera línea: las teclas de cursor y, al final, la
+   tecla de acción. Va pegado al borde derecho (la cabecera reparte el hueco
+   libre entre los diseños y este grupo), sin añadir ninguna fila. */
+.paleta-acciones {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Tecla de acción: se ajusta a su texto («Gráfica») y, si el ancho aprieta,
+   se acorta con puntos suspensivos sin descolocar a las teclas de cursor. */
+.paleta-acciones > .paleta-representar {
+    flex: 0 1 auto;
     min-width: 44px;
-    padding: 0 8px;
+    padding: 0 6px;
     font-size: 13px;
     background: #2563a6;
     border-color: #2563a6;
     color: white;
 }
 
-.paleta-cabecera > .paleta-representar:active {
+.paleta-acciones > .paleta-representar:active {
     background: #1d4f85;
 }
 
@@ -174,7 +181,7 @@ html.con-paleta .paleta-matematica {
    a las de cursor, se oculta. El botón «Representar funciones» sigue
    estando en la cabecera. */
 @media (max-width: 360px) {
-    .paleta-cabecera > .paleta-representar {
+    .paleta-acciones > .paleta-representar {
         display: none;
     }
 }
