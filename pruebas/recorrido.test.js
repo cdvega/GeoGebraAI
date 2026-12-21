@@ -321,6 +321,7 @@ test("una periódica con discontinuidades y sin polos localizables sigue sin ser
 function respuestasDeTangente(limitePorLaDerecha) {
     return {
         "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "Solve((0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{0 ≤ x < 1 / 2 π, 1 / 2 π < x ≤ π}",
         "LimitAbove(f_1, 0)": "0",
         "f_1(0)": "0",
         "LimitBelow(f_1, 1 / 2 π)": "∞",
@@ -370,10 +371,11 @@ test("tan(x)^2: recorrido [0, +∞)", () => {
     assert.equal(informe.conjunto, "[0, +∞)");
 });
 
-test("con varios polos se ordenan en el CAS antes de trocear la vuelta", () => {
+test("con varios polos la vuelta se parte en tres trozos, en orden", () => {
     const api = apiQueResponde({
         "Solve((cos(2 * x) = 0) ∧ (0 < x < π), x)": "{x = 3 / 4 π, x = 1 / 4 π}",
-        "Min({3 / 4 π, 1 / 4 π})": "1 / 4 π",
+        "Solve((0 ≤ x ≤ π) ∧ (x ≠ 3 / 4 π) ∧ (x ≠ 1 / 4 π), x)":
+            "{0 ≤ x < 1 / 4 π, 1 / 4 π < x < 3 / 4 π, 3 / 4 π < x ≤ π}",
         "LimitAbove(f_1, 0)": "-∞",
         "f_1(0)": "0",
         "LimitBelow(f_1, 1 / 4 π)": "0",
@@ -429,4 +431,104 @@ test("un extremo simbólico dentro de un trozo deja el recorrido parcial", () =>
 
     assert.equal(informe.estado, "parcial");
     assert.equal(informe.conjunto, "ℝ");
+});
+
+/** Dominio de una función con polos en kπ (1/sen(x), cos(x)/sen(x)). */
+function dominioDeSeno() {
+    return dominio({ condiciones: ["x < 0", "0 < x < π", "x > π"] });
+}
+
+test("1/sen(x): la vuelta recortada da (-∞, -1] ∪ [1, +∞)", () => {
+    const api = apiQueResponde({
+        "Solve((x < 0) ∧ (0 ≤ x ≤ 2 π), x)": "{}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 < x < π}",
+        "Solve((x > π) ∧ (0 ≤ x ≤ 2 π), x)": "{π < x ≤ 2 π}",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, π)": "∞",
+        "Extremum(f_1, (0), (π))": "{(1 / 2 π, 1)}",
+        "LimitAbove(f_1, π)": "-∞",
+        "LimitBelow(f_1, 2 π)": "-∞",
+        "Extremum(f_1, (π), (2 π))": "{(3 / 2 π, -1)}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("1/sen(x)"), {
+        informeDominio: dominioDeSeno(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "(-∞, -1] ∪ [1, +∞)");
+});
+
+test("cos(x)/sen(x): la vuelta recortada da ℝ", () => {
+    const api = apiQueResponde({
+        "Solve((x < 0) ∧ (0 ≤ x ≤ 2 π), x)": "{}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 < x < π}",
+        "Solve((x > π) ∧ (0 ≤ x ≤ 2 π), x)": "{π < x ≤ 2 π}",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, π)": "-∞",
+        "Extremum(f_1, (0), (π))": "{}",
+        "LimitAbove(f_1, π)": "∞",
+        "LimitBelow(f_1, 2 π)": "-∞",
+        "Extremum(f_1, (π), (2 π))": "{}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("cos(x)/sen(x)"), {
+        informeDominio: dominioDeSeno(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "ℝ");
+});
+
+test("sqrt(sen(x)): recorrido [0, 1] (antes [0, 0])", () => {
+    const api = apiQueResponde({
+        "Solve((0 ≤ x ≤ π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 ≤ x ≤ π}",
+        "LimitAbove(f_1, 0)": "0",
+        "f_1(0)": "0",
+        "LimitBelow(f_1, π)": "0",
+        "f_1(π)": "0",
+        "Extremum(f_1, (0), (π))": "{(1 / 2 π, 1)}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sqrt(sen(x))"), {
+        informeDominio: dominio({ condiciones: ["0 ≤ x ≤ π"] }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[0, 1]");
+});
+
+test("1/tan(x): la vuelta con el polo se parte y da ℝ - {0}", () => {
+    const api = apiQueResponde({
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "Solve((x < 0) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)":
+            "{0 < x < 1 / 2 π, 1 / 2 π < x < π}",
+        "Solve((x > π) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{}",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, 1 / 2 π)": "0",
+        "Extremum(f_1, (0), (1 / 2 π))": "{}",
+        "LimitAbove(f_1, 1 / 2 π)": "0",
+        "LimitBelow(f_1, π)": "-∞",
+        "Extremum(f_1, (1 / 2 π), (π))": "{}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("1/tan(x)"), {
+        informeDominio: dominio({
+            condiciones: ["x < 0", "0 < x < π", "x > π"],
+            exclusiones: ["1 / 2 π + k_{1} π"],
+            condicionesExcluidas: ["cos(x) = 0"]
+        }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "ℝ - {0}");
 });

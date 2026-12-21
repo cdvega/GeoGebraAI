@@ -29,8 +29,7 @@ import { normalizarPuntos } from "./puntos.js";
 import {
     TOLERANCIA,
     interpretarResultado,
-    mismoResultado,
-    normalizarTexto
+    mismoResultado
 } from "./limites.js";
 
 function nombreDeFuncion(id) {
@@ -639,39 +638,6 @@ function polosDeUnaVuelta(api, condiciones, periodo, informe) {
 }
 
 /**
- * Ordena valores exactos delegando la comparación en el CAS: extrae el mínimo
- * con `Min({…})` y lo retira. Devuelve null si el CAS no los ordena.
- */
-function ordenarValores(api, valores) {
-    const restantes = [...valores];
-    const ordenados = [];
-
-    while (restantes.length > 1) {
-        const minimo = consultarCAS(api, `Min({${restantes.join(", ")}})`);
-
-        if (minimo.estado !== "ok") {
-            return null;
-        }
-
-        const buscado = normalizarTexto(minimo.valor);
-        const indice = restantes.findIndex(
-            valor => normalizarTexto(valor) === buscado
-        );
-
-        if (indice === -1) {
-            return null;
-        }
-
-        ordenados.push(restantes[indice]);
-        restantes.splice(indice, 1);
-    }
-
-    ordenados.push(...restantes);
-
-    return ordenados;
-}
-
-/**
  * Imagen de una función continua sobre un sub-intervalo de una vuelta: los
  * límites laterales en sus extremos y los extremos interiores exactos que
  * devuelve `Extremum` para ese sub-intervalo. Devuelve null si no se puede.
@@ -713,63 +679,98 @@ function imagenDeSubintervalo(api, nombre, intervalo, informe) {
 }
 
 /**
- * Recorrido de una función periódica cuyo dominio es toda la recta **menos una
- * familia de puntos** (la tangente): su imagen es la de una vuelta `[0, T]`
- * cortada por esos polos.
+ * Condiciones de los trozos de la vuelta `[0, T]` donde la función está
+ * definida.
  *
- * Cada trozo de la vuelta se resuelve con los límites laterales en el polo, así
- * que `tan(x)` da `[0, +∞) ∪ (−∞, 0] = ℝ`, y la unión de los trozos es el
- * recorrido. Devuelve true si ha podido rellenar el informe y false si no hay
- * datos suficientes para concluir.
+ *   · Los polos interiores salen de las condiciones de exclusión (`cos(x) = 0`),
+ *     con la ventana `(0, T)`: los del borde los resuelve el límite lateral.
+ *   · Cada condición del dominio se interseca con la vuelta **cerrada** y se le
+ *     añaden las exclusiones `x ≠ polo`; el CAS devuelve los trozos.
+ *   · Sin condiciones (`tan`), la vuelta entera menos los polos.
+ *
+ * Todo se pregunta al CAS: no se comparan cotas en JavaScript. Devuelve null si
+ * alguna consulta falla.
  */
-function recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, informe) {
-    const condiciones = Array.isArray(informeDominio?.condicionesExcluidas)
+function condicionesDeLaVuelta(api, informeDominio, vuelta, informe) {
+    const condiciones = Array.isArray(informeDominio?.condiciones)
+        ? informeDominio.condiciones
+        : [];
+
+    const excluidas = Array.isArray(informeDominio?.condicionesExcluidas)
         ? informeDominio.condicionesExcluidas
         : [];
 
-    // Solo cuando el dominio no tiene inclusiones: es la recta con agujeros.
-    const sinInclusiones = Array.isArray(informeDominio?.condiciones)
-        && informeDominio.condiciones.length === 0;
+    const polos = excluidas.length > 0
+        ? polosDeUnaVuelta(api, excluidas, vuelta, informe)
+        : [];
 
-    if (condiciones.length === 0 || !sinInclusiones) {
+    if (polos === null) {
+        return null;
+    }
+
+    const ventana = `0 ≤ x ≤ ${vuelta}`;
+    const sinPolos = polos.map(polo => `x ≠ ${polo}`);
+    const bases = condiciones.length > 0 ? condiciones : [null];
+    const trozos = [];
+
+    for (const base of bases) {
+        const conjuncion = [
+            ...(base === null ? [] : [base]),
+            ventana,
+            ...sinPolos
+        ].map(parte => `(${parte})`).join(" ∧ ");
+
+        const respuesta = consultarCAS(api, `Solve(${conjuncion}, x)`);
+        const conjunto = respuesta.estado === "ok"
+            ? normalizarConjunto(respuesta.valor)
+            : null;
+
+        if (conjunto === null) {
+            informe.sinResolver.push(`trozos de la vuelta en ${conjuncion}`);
+
+            return null;
+        }
+
+        trozos.push(...conjunto);
+    }
+
+    return [...new Set(trozos)];
+}
+
+/**
+ * Recorrido de una función periódica a partir de los trozos de una vuelta.
+ *
+ * Cubre los dominios periódicos que no son toda la recta: la vuelta con polos
+ * (`tan(x)`) y la vuelta recortada por las condiciones del dominio (`1/sen(x)`,
+ * `1/tan(x)`, `sqrt(sen(x))`). Cada trozo se resuelve con los límites laterales en
+ * sus extremos y los extremos exactos de `Extremum` en el trozo; la unión de los
+ * trozos es el recorrido.
+ *
+ * Devuelve true si ha podido rellenar el informe y false si no hay datos
+ * suficientes para concluir.
+ */
+function recorridoDePeriodicaPorTrozos(api, nombre, periodo, informeDominio, informe) {
+    const condiciones = condicionesDeLaVuelta(api, informeDominio, periodo, informe);
+
+    if (condiciones === null || condiciones.length === 0) {
         return false;
     }
 
-    const polos = polosDeUnaVuelta(api, condiciones, periodo, informe);
+    const estructura = estructurarConjunto(condiciones);
 
-    if (polos === null || polos.length === 0) {
+    if (estructura === null || estructura.tipo !== "intervalos") {
         return false;
     }
-
-    const ordenados = ordenarValores(api, polos);
-
-    if (ordenados === null) {
-        informe.sinResolver.push(`orden de los polos de una vuelta de ${periodo}`);
-
-        return false;
-    }
-
-    const intervalos = [];
-    let inferior = { valor: "0", incluido: true };
-
-    ordenados.forEach(polo => {
-        intervalos.push({
-            inferior,
-            superior: { valor: polo, incluido: false }
-        });
-
-        inferior = { valor: polo, incluido: false };
-    });
-
-    intervalos.push({
-        inferior,
-        superior: { valor: periodo, incluido: true }
-    });
 
     const imagenes = [];
     let fallo = false;
 
-    intervalos.forEach(intervalo => {
+    estructura.intervalos.forEach(intervalo => {
+        if (intervalo.punto) {
+            fallo = true;
+            return;
+        }
+
         const imagen = imagenDeSubintervalo(api, nombre, intervalo, informe);
 
         if (imagen === null) {
@@ -784,15 +785,15 @@ function recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, info
         return false;
     }
 
-    const estructura = estructurar(fusionar(imagenes));
+    const resultado = estructurar(fusionar(imagenes));
 
     informe.estructura = {
-        tipo: estructura.tipo,
-        intervalos: estructura.intervalos,
-        puntos: estructura.puntos,
-        exclusiones: estructura.exclusiones
+        tipo: resultado.tipo,
+        intervalos: resultado.intervalos,
+        puntos: resultado.puntos,
+        exclusiones: resultado.exclusiones
     };
-    informe.conjunto = estructura.conjunto;
+    informe.conjunto = resultado.conjunto;
 
     if (fallo || informe.sinResolver.length > 0) {
         informe.estado = "parcial";
@@ -807,8 +808,9 @@ function recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, info
  * Requiere el informe del dominio (para los intervalos) y el de los extremos
  * (para los valores interiores); con el informe del periodo puede resolver
  * además las funciones periódicas, que no tienen límite en ±∞ (ver
- * `recorridoDePeriodica`, para las acotadas, y `recorridoDePeriodicaConPolos`,
- * para las que tienen asíntotas dentro de la vuelta). Devuelve un informe con:
+ * `recorridoDePeriodica`, para las de dominio toda la recta, y
+ * `recorridoDePeriodicaPorTrozos`, para las que tienen polos o un dominio
+ * periódico restringido). Devuelve un informe con:
  *
  *   · estado       → ok | parcial | indeterminado | no-disponible | error
  *   · estructura   → estructura de conjunto para `latexDeConjunto`
@@ -856,8 +858,9 @@ export function analizarRecorrido(api, modelo, {
     const nombre = nombreDeFuncion(id);
 
     // Vía periódica: con el periodo verificado, la imagen es la de una vuelta
-    // (no hay límite en ±∞ que consultar). Si el dominio es la recta menos una
-    // familia de puntos (`tan`), la vuelta se corta por sus polos.
+    // (no hay límite en ±∞ que consultar). Si el dominio no es toda la recta (los
+    // polos de `tan`, o condiciones periódicas como `1/sen(x)` o `sqrt(sen(x))`),
+    // la vuelta se trocea con él.
     const periodo = informePeriodo?.estado === "ok" ? informePeriodo.periodo : null;
 
     if (periodo) {
@@ -867,8 +870,7 @@ export function analizarRecorrido(api, modelo, {
             return informe;
         }
 
-        if (intervalosDominio === null
-            && recorridoDePeriodicaConPolos(api, nombre, periodo, informeDominio, informe)) {
+        if (recorridoDePeriodicaPorTrozos(api, nombre, periodo, informeDominio, informe)) {
             return informe;
         }
     }
