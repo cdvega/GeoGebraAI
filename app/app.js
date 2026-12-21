@@ -1280,9 +1280,13 @@ function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos, i
  * gráfica y devuelve sus líneas del panel. Un fallo borra los marcadores y no
  * rompe el resto del análisis.
  */
-function analizarAgujerosActuales(api, modelo, informeDominio) {
+function analizarAgujerosActuales(api, modelo, informeDominio, informePeriodo) {
     try {
-        const informe = analizarAgujeros(api, modelo, { id: 1, informeDominio });
+        const informe = analizarAgujeros(api, modelo, {
+            id: 1,
+            informeDominio,
+            informePeriodo
+        });
         const dibujo = dibujarAgujeros(api, informe);
 
         if (dibujo.advertencias.length > 0) {
@@ -1402,7 +1406,7 @@ function refrescarAnalisis() {
             extremos.informe,
             periodo.informe
         );
-        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
+        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe, periodo.informe);
 
         mostrarAnalisis(
             [
@@ -1516,7 +1520,7 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
             extremos.informe,
             periodo.informe
         );
-        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe);
+        const lineasAgujeros = analizarAgujerosActuales(api, modelo, informe, periodo.informe);
 
         console.log("Análisis del dominio:", informe);
 

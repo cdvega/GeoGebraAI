@@ -321,7 +321,7 @@ test("una periódica con discontinuidades y sin polos localizables sigue sin ser
 function respuestasDeTangente(limitePorLaDerecha) {
     return {
         "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
-        "Solve((0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{0 ≤ x < 1 / 2 π, 1 / 2 π < x ≤ π}",
+        "Solve((0 ≤ x ≤ π) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}",
         "LimitAbove(f_1, 0)": "0",
         "f_1(0)": "0",
         "LimitBelow(f_1, 1 / 2 π)": "∞",
@@ -374,8 +374,9 @@ test("tan(x)^2: recorrido [0, +∞)", () => {
 test("con varios polos la vuelta se parte en tres trozos, en orden", () => {
     const api = apiQueResponde({
         "Solve((cos(2 * x) = 0) ∧ (0 < x < π), x)": "{x = 3 / 4 π, x = 1 / 4 π}",
-        "Solve((0 ≤ x ≤ π) ∧ (x ≠ 3 / 4 π) ∧ (x ≠ 1 / 4 π), x)":
-            "{0 ≤ x < 1 / 4 π, 1 / 4 π < x < 3 / 4 π, 3 / 4 π < x ≤ π}",
+        "Solve((0 ≤ x ≤ π) ∧ (x = 3 / 4 π), x)": "{x = 3 / 4 π}",
+        "Solve((0 ≤ x < 3 / 4 π) ∧ (x = 1 / 4 π), x)": "{x = 1 / 4 π}",
+        "Solve((3 / 4 π < x ≤ π) ∧ (x = 1 / 4 π), x)": "{}",
         "LimitAbove(f_1, 0)": "-∞",
         "f_1(0)": "0",
         "LimitBelow(f_1, 1 / 4 π)": "0",
@@ -507,10 +508,10 @@ test("sqrt(sen(x)): recorrido [0, 1] (antes [0, 0])", () => {
 test("1/tan(x): la vuelta con el polo se parte y da ℝ - {0}", () => {
     const api = apiQueResponde({
         "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
-        "Solve((x < 0) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{}",
-        "Solve((0 < x < π) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)":
-            "{0 < x < 1 / 2 π, 1 / 2 π < x < π}",
-        "Solve((x > π) ∧ (0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{}",
+        "Solve((x < 0) ∧ (0 ≤ x ≤ π), x)": "{}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ π), x)": "{0 < x < π}",
+        "Solve((0 < x < π) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}",
+        "Solve((x > π) ∧ (0 ≤ x ≤ π), x)": "{}",
         "LimitAbove(f_1, 0)": "∞",
         "LimitBelow(f_1, 1 / 2 π)": "0",
         "Extremum(f_1, (0), (1 / 2 π))": "{}",
@@ -522,6 +523,58 @@ test("1/tan(x): la vuelta con el polo se parte y da ℝ - {0}", () => {
     const informe = analizarRecorrido(api, crearFuncionNormal("1/tan(x)"), {
         informeDominio: dominio({
             condiciones: ["x < 0", "0 < x < π", "x > π"],
+            exclusiones: ["1 / 2 π + k_{1} π"],
+            condicionesExcluidas: ["cos(x) = 0"]
+        }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "ℝ - {0}");
+});
+
+test("no se resta el polo con ≠ dentro de Solve (Giac pierde el trozo izquierdo)", () => {
+    // Comprobado en el applet: `Solve((0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)` devuelve
+    // solo `{π / 2 < x ≤ π}` (pierde `0 ≤ x < π / 2`). El mock responde con esa
+    // rareza: si el código volviera a preguntar con `≠`, el recorrido perdería
+    // el primer trozo y no sería ℝ.
+    const api = apiQueResponde({
+        ...respuestasDeTangente("-∞"),
+        "Solve((0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)": "{π / 2 < x ≤ π}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("tan(x)"), {
+        informeDominio: dominioDeTangente(),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "ℝ");
+});
+
+test("1/tan(x) con el dominio que devuelve el CAS (x < π / 2 y x > π / 2)", () => {
+    // El CAS resuelve `Solve(((tan(x)) ≠ 0), x)` como `{π / 2 > x, x > π / 2}`:
+    // las piezas tienen la cota escrita `π / 2`, que es el mismo número que el
+    // polo `1 / 2 π`. Se comprueba que la cota se reconoce (Simplify = 0) y que
+    // el límite se pide con la forma del polo, ya verificada en el applet.
+    const api = apiQueResponde({
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "Solve((x < π / 2) ∧ (0 ≤ x ≤ π), x)": "{0 ≤ x < π / 2}",
+        "Solve((x > π / 2) ∧ (0 ≤ x ≤ π), x)": "{π / 2 < x ≤ π}",
+        "Solve((0 ≤ x < π / 2) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}",
+        "Solve((π / 2 < x ≤ π) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}",
+        "Simplify((1 / 2 π) - (π / 2))": "0",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, 1 / 2 π)": "0",
+        "LimitAbove(f_1, 1 / 2 π)": "0",
+        "LimitBelow(f_1, π)": "-∞"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("1/tan(x)"), {
+        informeDominio: dominio({
+            condiciones: ["π / 2 > x", "x > π / 2"],
             exclusiones: ["1 / 2 π + k_{1} π"],
             condicionesExcluidas: ["cos(x) = 0"]
         }),

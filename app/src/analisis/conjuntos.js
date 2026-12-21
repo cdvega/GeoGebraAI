@@ -473,7 +473,7 @@ export function formatearConjunto(condiciones, exclusiones = []) {
  * Condición de un intervalo escrita como la entiende `interpretarCondicion`
  * (`0 < x < 1 / 2 π`, `x < 2 π`…).
  */
-function condicionDeIntervalo(inferior, superior) {
+export function condicionDeIntervalo(inferior, superior) {
     if (inferior === null) {
         return `x ${superior.incluido ? "≤" : "<"} ${superior.valor}`;
     }
@@ -483,6 +483,20 @@ function condicionDeIntervalo(inferior, superior) {
     }
 
     return `${inferior.valor} ${inferior.incluido ? "≤" : "<"} x ${superior.incluido ? "≤" : "<"} ${superior.valor}`;
+}
+
+export function normalizarCondicion(condicion) {
+    const intervalo = interpretarCondicion(condicion);
+
+    if (intervalo === null || intervalo.punto) {
+        return condicion;
+    }
+
+    if (intervalo.inferior === null && intervalo.superior === null) {
+        return condicion;
+    }
+
+    return condicionDeIntervalo(intervalo.inferior, intervalo.superior);
 }
 
 /**

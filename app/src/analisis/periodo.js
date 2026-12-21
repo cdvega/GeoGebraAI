@@ -17,6 +17,7 @@ import { numeroDeTexto } from "./limites.js";
 import {
     crearOperacion,
     crearSimbolo,
+    simbolosDeAST,
     sustituirSimbolo,
     VARIABLE
 } from "../matematicas/index.js";
@@ -136,7 +137,7 @@ function coeficientePi(api, candidato) {
  * `w = 2kπ + π` que no son periodos). Nunca inventa: si ninguno se verifica,
  * devuelve null.
  */
-function elegirPeriodo(api, nombre, candidatos) {
+function elegirPeriodo(api, expresionObjetivo, candidatos, { verificarUnico = false } = {}) {
     const validos = [...new Set(candidatos.map(normalizarPeriodoTexto))]
         .filter(periodoValido);
 
@@ -144,7 +145,7 @@ function elegirPeriodo(api, nombre, candidatos) {
         return null;
     }
 
-    if (validos.length === 1) {
+    if (validos.length === 1 && !verificarUnico) {
         return validos[0];
     }
 
@@ -156,7 +157,7 @@ function elegirPeriodo(api, nombre, candidatos) {
     for (const { candidato } of porValor) {
         const verificacion = consultarCAS(
             api,
-            `Simplify(${nombre}(x + (${candidato})) - ${nombre}(x))`
+            `Simplify(${expresionObjetivo(candidato)})`
         );
 
         const esPeriodo = verificacion.estado === "ok"
@@ -204,6 +205,30 @@ function comandosDePeriodo(modelo, nombre, unidadAngular) {
     return comandos;
 }
 
+const TRIGONOMETRICAS_PERIODICAS = new Set(["sin", "cos", "tan"]);
+
+function subexpresionesTrigonometricas(ast, resultado = []) {
+    if (!ast || typeof ast !== "object") {
+        return resultado;
+    }
+
+    if (ast.tipo === "funcion"
+        && TRIGONOMETRICAS_PERIODICAS.has(ast.nombre)
+        && simbolosDeAST(ast).includes(VARIABLE)) {
+        resultado.push(ast);
+    }
+
+    if (Array.isArray(ast.operandos)) {
+        ast.operandos.forEach(op => subexpresionesTrigonometricas(op, resultado));
+    }
+
+    if (Array.isArray(ast.argumentos)) {
+        ast.argumentos.forEach(arg => subexpresionesTrigonometricas(arg, resultado));
+    }
+
+    return resultado;
+}
+
 /**
  * Analiza el periodo fundamental de f_1.
  *
@@ -239,7 +264,65 @@ export function analizarPeriodo(api, modelo, { id = 1, unidadAngular = RADIANES 
         candidatos.push(...periodosDeRespuesta(api, respuesta.valor));
     }
 
-    const periodo = elegirPeriodo(api, nombre, candidatos);
+    const deFuncion = candidato => `${nombre}(x + (${candidato})) - ${nombre}(x)`;
+    let periodo = elegirPeriodo(api, deFuncion, candidatos);
+
+    if (periodo === null) {
+        const candidatosVerificados = [];
+
+        for (const sub of subexpresionesTrigonometricas(modelo?.expresion?.ast)) {
+            let expr;
+            let exprDesplazada;
+
+            try {
+                const desplazado = crearOperacion("+", [
+                    crearSimbolo(VARIABLE),
+                    crearSimbolo("w")
+                ]);
+                expr = textoGeoGebra(sub, { unidadAngular });
+                exprDesplazada = textoGeoGebra(
+                    sustituirSimbolo(sub, VARIABLE, desplazado),
+                    { unidadAngular }
+                );
+            } catch (error) {
+                continue;
+            }
+
+            const candidatosSub = [];
+
+            for (const comando of [
+                `Solve((${exprDesplazada}) = (${expr}), w)`,
+                `Solve(Simplify((${exprDesplazada}) - (${expr})) = 0, w)`
+            ]) {
+                const respuesta = consultarCAS(api, comando);
+
+                if (respuesta.estado === "ok") {
+                    candidatosSub.push(...periodosDeRespuesta(api, respuesta.valor));
+                }
+            }
+
+            // Verifica primero sobre la subexpresión trigonométrica para no
+            // evaluar `f_1` en falsos candidatos (p. ej. `sqrt(sin(x + π))`).
+            const deSub = candidato => {
+                const p = crearOperacion("+", [
+                    crearSimbolo(VARIABLE),
+                    crearSimbolo(`(${candidato})`)
+                ]);
+                const subP = textoGeoGebra(
+                    sustituirSimbolo(sub, VARIABLE, p),
+                    { unidadAngular }
+                );
+                return `(${subP}) - (${expr})`;
+            };
+            const periodoSub = elegirPeriodo(api, deSub, candidatosSub, { verificarUnico: true });
+
+            if (periodoSub !== null) {
+                candidatosVerificados.push(periodoSub);
+            }
+        }
+
+        periodo = elegirPeriodo(api, deFuncion, candidatosVerificados, { verificarUnico: true });
+    }
 
     if (periodo !== null) {
         informe.estado = "ok";

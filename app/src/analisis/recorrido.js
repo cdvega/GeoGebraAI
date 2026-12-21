@@ -23,7 +23,13 @@
  */
 
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
-import { estructurarConjunto, valorDeSolucion } from "./conjuntos.js";
+import {
+    condicionDeIntervalo,
+    estructurarConjunto,
+    interpretarCondicion,
+    normalizarCondicion,
+    valorDeSolucion
+} from "./conjuntos.js";
 import { normalizarConjunto } from "./dominio.js";
 import { normalizarPuntos } from "./puntos.js";
 import {
@@ -110,33 +116,66 @@ export function intervalosDeDominio(informeDominio) {
  * Devuelve { negInf } / { posInf } / { num, texto, alcanzado }, o undefined si
  * no se puede usar (el llamante marca el intervalo como no resuelto).
  */
-function limiteLateral(api, nombre, extremo, lado, informe) {
+function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
     let comando;
+    const x = extremo === null ? null : String(extremo.valor).replace(/−/g, "-");
 
     if (extremo === null) {
         comando = `Limit(${nombre}, ${lado === "izquierda" ? "-∞" : "∞"})`;
     } else {
-        const x = String(extremo.valor).replace(/−/g, "-");
         comando = lado === "izquierda"
             ? `LimitAbove(${nombre}, ${x})`
             : `LimitBelow(${nombre}, ${x})`;
     }
 
-    const respuesta = consultarCAS(api, comando);
+    let respuesta = consultarCAS(api, comando);
+    let valor = respuesta.estado === "ok"
+        ? interpretarResultado(respuesta.valor)
+        : { tipo: "indeterminado" };
 
-    if (respuesta.estado !== "ok") {
-        informe.sinResolver.push(comando);
+    // En funciones periódicas, si el límite lateral en 0 falla (p. ej.
+    // `LimitAbove(1/tan(x), 0)` en Giac), se traslada un periodo (`0 + T`).
+    if ((respuesta.estado !== "ok" || valor.tipo === "indeterminado")
+        && extremo !== null
+        && aNumero(x) === 0
+        && periodo) {
+        const comandoTrasladado = lado === "izquierda"
+            ? `LimitAbove(${nombre}, (${periodo}))`
+            : `LimitBelow(${nombre}, (${periodo}))`;
+        const respTrasladada = consultarCAS(api, comandoTrasladado);
 
-        if (extremo === null) {
-            informe.limiteInfinitoIndeterminado = true;
+        if (respTrasladada.estado === "ok") {
+            const valTrasladado = interpretarResultado(respTrasladada.valor);
+
+            if (valTrasladado.tipo !== "indeterminado") {
+                respuesta = respTrasladada;
+                valor = valTrasladado;
+            }
         }
-
-        return undefined;
     }
 
-    const valor = interpretarResultado(respuesta.valor);
+    // Si el extremo está incluido y el límite lateral devuelve `?` (p. ej.
+    // `sqrt(sen(x))` en el borde donde no existe por un lado), el valor en el
+    // punto da el extremo alcanzado.
+    if ((respuesta.estado !== "ok" || valor.tipo === "indeterminado")
+        && extremo !== null
+        && extremo.incluido) {
+        const enPunto = consultarCAS(api, `${nombre}(${x})`);
 
-    if (valor.tipo === "indeterminado") {
+        if (enPunto.estado === "ok") {
+            const valPunto = interpretarResultado(enPunto.valor);
+
+            if (valPunto.tipo === "numero") {
+                return {
+                    num: valPunto.valor,
+                    texto: enPunto.valor,
+                    alcanzado: true
+                };
+            }
+        }
+    }
+
+    if (respuesta.estado !== "ok" || valor.tipo === "indeterminado") {
         informe.sinResolver.push(comando);
 
         if (extremo === null) {
@@ -159,10 +198,7 @@ function limiteLateral(api, nombre, extremo, lado, informe) {
     let alcanzado = false;
 
     if (extremo !== null && extremo.incluido) {
-        const enPunto = consultarCAS(
-            api,
-            `${nombre}(${String(extremo.valor).replace(/−/g, "-")})`
-        );
+        const enPunto = consultarCAS(api, `${nombre}(${x})`);
 
         if (enPunto.estado === "ok") {
             alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor));
@@ -585,7 +621,7 @@ function recorridoDePeriodica(api, nombre, periodo, informe) {
  *
  * Devuelve null si algún polo queda sin localizar.
  */
-function polosDeUnaVuelta(api, condiciones, periodo, informe) {
+export function polosDeUnaVuelta(api, condiciones, periodo, informe) {
     const polos = [];
 
     for (const condicion of condiciones) {
@@ -642,40 +678,161 @@ function polosDeUnaVuelta(api, condiciones, periodo, informe) {
  * límites laterales en sus extremos y los extremos interiores exactos que
  * devuelve `Extremum` para ese sub-intervalo. Devuelve null si no se puede.
  */
-function imagenDeSubintervalo(api, nombre, intervalo, informe) {
-    const izquierda = limiteLateral(api, nombre, intervalo.inferior, "izquierda", informe);
+function imagenDeSubintervalo(api, nombre, intervalo, informe, periodo = null) {
+    const izquierda = limiteLateral(api, nombre, intervalo.inferior, "izquierda", informe, periodo);
 
     if (izquierda === undefined) {
         return null;
     }
 
-    const derecha = limiteLateral(api, nombre, intervalo.superior, "derecha", informe);
+    const derecha = limiteLateral(api, nombre, intervalo.superior, "derecha", informe, periodo);
 
     if (derecha === undefined) {
         return null;
     }
 
     const candidatos = [izquierda, derecha];
+    const a = intervalo.inferior.valor;
+    const b = intervalo.superior.valor;
 
-    const extremos = consultarCAS(
-        api,
-        `Extremum(${nombre}, (${intervalo.inferior.valor}), (${intervalo.superior.valor}))`
-    );
+    let ordenadas = [];
+    for (const cmd of [
+        `Extremum(${nombre}, (${a}), (${b}))`,
+        `Assume((${a}) < x < (${b}), Extremum(${nombre}))`
+    ]) {
+        const extremos = consultarCAS(api, cmd);
 
-    if (extremos.estado === "ok") {
-        ordenadasDePuntos(extremos.valor).forEach(ordenada => {
-            const numero = aNumero(ordenada);
-
-            if (numero === null) {
-                informe.sinResolver.push(`extremo en y = ${ordenada}`);
-                return;
+        if (extremos.estado === "ok") {
+            ordenadas = ordenadasDePuntos(extremos.valor);
+            if (ordenadas.length > 0) {
+                break;
             }
-
-            candidatos.push({ num: numero, texto: ordenada, alcanzado: true });
-        });
+        }
     }
 
+    // Respaldo para intervalos acotados (p. ej. `sqrt(sen(x))` en `[0, π]`) si
+    // `Extremum` viene vacío: `Min`/`Max` de intervalo dan los extremos exactos.
+    if (ordenadas.length === 0
+        && !izquierda.negInf && !izquierda.posInf
+        && !derecha.negInf && !derecha.posInf) {
+        [`Min(${nombre}, (${a}), (${b}))`, `Max(${nombre}, (${a}), (${b}))`]
+            .forEach(cmd => {
+                const resp = consultarCAS(api, cmd);
+                if (resp.estado === "ok") {
+                    ordenadas.push(...ordenadasDePuntos(resp.valor));
+                }
+            });
+    }
+
+    ordenadas.forEach(ordenada => {
+        const numero = aNumero(ordenada);
+
+        if (numero === null) {
+            informe.sinResolver.push(`extremo en y = ${ordenada}`);
+            return;
+        }
+
+        candidatos.push({ num: numero, texto: ordenada, alcanzado: true });
+    });
+
     return intervaloImagenDeCandidatos(candidatos);
+}
+
+/**
+ * Indica si dos valores escritos por el CAS son el mismo número:
+ * `Simplify((a) - (b))` = 0. Reconoce la misma cota escrita de dos formas
+ * (`π / 2` y `1 / 2 π`).
+ */
+function mismoValorCAS(api, a, b) {
+    const respuesta = consultarCAS(api, `Simplify((${a}) - (${b}))`);
+
+    return respuesta.estado === "ok" && respuesta.valor.trim() === "0";
+}
+
+/**
+ * Escribe la cota como el polo cuando ambos son el mismo número: los límites
+ * laterales reutilizan así la forma ya comprobada en el applet
+ * (`LimitBelow(f_1, 1 / 2 π)`).
+ */
+function canonizarCota(api, cota, polos) {
+    if (cota === null || polos.includes(cota.valor)) {
+        return cota;
+    }
+
+    const polo = polos.find(candidato => mismoValorCAS(api, candidato, cota.valor));
+
+    return polo === undefined ? cota : { valor: polo, incluido: cota.incluido };
+}
+
+/**
+ * Parte una pieza de la vuelta en los polos que caen dentro de ella.
+ *
+ * El CAS no sirve para restar el polo con `≠` dentro de `Solve`: con
+ * `Solve((0 ≤ x ≤ π) ∧ (x ≠ 1 / 2 π), x)` devuelve solo `{π / 2 < x ≤ π}` y
+ * pierde `0 ≤ x < π / 2` (comprobado en el applet, README § 6.3). Por eso la
+ * pieza se corta por su texto (`condicionDeIntervalo`), preguntando antes al
+ * CAS si el polo está dentro (`Solve((pieza) ∧ (x = polo), x)`, que sí responde
+ * bien) y sin cortar cuando el polo coincide con una cota (`Simplify` = 0),
+ * que dejaría un trozo vacío.
+ *
+ * Devuelve null si alguna consulta falla.
+ */
+function partirEnPolos(api, pieza, polos, informe) {
+    const intervalo = interpretarCondicion(pieza);
+
+    if (polos.length === 0 || intervalo === null || intervalo.punto) {
+        return [pieza];
+    }
+
+    let intervalos = [intervalo];
+
+    for (const polo of polos) {
+        const siguientes = [];
+
+        for (const actual of intervalos) {
+            const condicion = condicionDeIntervalo(actual.inferior, actual.superior);
+            const respuesta = consultarCAS(
+                api,
+                `Solve((${condicion}) ∧ (x = ${polo}), x)`
+            );
+            const conjunto = respuesta.estado === "ok"
+                ? normalizarConjunto(respuesta.valor)
+                : null;
+
+            if (conjunto === null) {
+                informe.sinResolver.push(`polo ${polo} dentro de ${condicion}`);
+
+                return null;
+            }
+
+            if (conjunto.length === 0) {
+                siguientes.push(actual);
+                continue;
+            }
+
+            const enCota = (actual.inferior !== null
+                    && mismoValorCAS(api, polo, actual.inferior.valor))
+                || (actual.superior !== null
+                    && mismoValorCAS(api, polo, actual.superior.valor));
+
+            if (enCota) {
+                siguientes.push(actual);
+                continue;
+            }
+
+            siguientes.push(
+                { ...actual, superior: { valor: polo, incluido: false } },
+                { ...actual, inferior: { valor: polo, incluido: false } }
+            );
+        }
+
+        intervalos = siguientes;
+    }
+
+    return intervalos.map(intervalo => condicionDeIntervalo(
+        canonizarCota(api, intervalo.inferior, polos),
+        canonizarCota(api, intervalo.superior, polos)
+    ));
 }
 
 /**
@@ -684,8 +841,8 @@ function imagenDeSubintervalo(api, nombre, intervalo, informe) {
  *
  *   · Los polos interiores salen de las condiciones de exclusión (`cos(x) = 0`),
  *     con la ventana `(0, T)`: los del borde los resuelve el límite lateral.
- *   · Cada condición del dominio se interseca con la vuelta **cerrada** y se le
- *     añaden las exclusiones `x ≠ polo`; el CAS devuelve los trozos.
+ *   · Cada condición del dominio se interseca con la vuelta **cerrada** y la
+ *     pieza resultante se parte en los polos que caen dentro (`partirEnPolos`).
  *   · Sin condiciones (`tan`), la vuelta entera menos los polos.
  *
  * Todo se pregunta al CAS: no se comparan cotas en JavaScript. Devuelve null si
@@ -709,29 +866,41 @@ function condicionesDeLaVuelta(api, informeDominio, vuelta, informe) {
     }
 
     const ventana = `0 ≤ x ≤ ${vuelta}`;
-    const sinPolos = polos.map(polo => `x ≠ ${polo}`);
     const bases = condiciones.length > 0 ? condiciones : [null];
     const trozos = [];
 
     for (const base of bases) {
-        const conjuncion = [
-            ...(base === null ? [] : [base]),
-            ventana,
-            ...sinPolos
-        ].map(parte => `(${parte})`).join(" ∧ ");
+        let piezas;
 
-        const respuesta = consultarCAS(api, `Solve(${conjuncion}, x)`);
-        const conjunto = respuesta.estado === "ok"
-            ? normalizarConjunto(respuesta.valor)
-            : null;
+        if (base === null) {
+            piezas = [ventana];
+        } else {
+            const baseNormalizada = normalizarCondicion(base);
+            const respVentana = consultarCAS(
+                api,
+                `Solve((${baseNormalizada}) ∧ (${ventana}), x)`
+            );
+            const conjVentana = respVentana.estado === "ok"
+                ? normalizarConjunto(respVentana.valor)
+                : null;
 
-        if (conjunto === null) {
-            informe.sinResolver.push(`trozos de la vuelta en ${conjuncion}`);
+            if (conjVentana === null) {
+                informe.sinResolver.push(`trozos de la vuelta en (${baseNormalizada}) ∧ (${ventana})`);
+                return null;
+            }
 
-            return null;
+            piezas = conjVentana;
         }
 
-        trozos.push(...conjunto);
+        for (const pieza of piezas) {
+            const partes = partirEnPolos(api, pieza, polos, informe);
+
+            if (partes === null) {
+                return null;
+            }
+
+            trozos.push(...partes);
+        }
     }
 
     return [...new Set(trozos)];
@@ -771,7 +940,7 @@ function recorridoDePeriodicaPorTrozos(api, nombre, periodo, informeDominio, inf
             return;
         }
 
-        const imagen = imagenDeSubintervalo(api, nombre, intervalo, informe);
+        const imagen = imagenDeSubintervalo(api, nombre, intervalo, informe, periodo);
 
         if (imagen === null) {
             fallo = true;

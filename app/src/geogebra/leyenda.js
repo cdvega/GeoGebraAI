@@ -15,10 +15,10 @@
 import {
     ejecutar,
     ejecutarConEtiquetas,
-    eliminar,
     formatearNumero
 } from "./comandos.js";
 import { filasDe, textoLeyenda, textoLeyendaEnLinea } from "./latex.js";
+import { ventanaVisible } from "./ventana.js";
 
 /**
  * Colores de las funciones, en orden. Se aplican tanto a la gráfica como a
@@ -39,12 +39,6 @@ const ALTURA_FILA = 26;
 
 const UNIDAD_POR_DEFECTO = 0.02;
 
-const PUNTOS_TEMPORALES = Object.freeze([
-    "P_corner_1",
-    "P_corner_3",
-    "P_corner_5"
-]);
-
 export function colorFuncion(indice) {
     return PALETA[indice % PALETA.length];
 }
@@ -58,29 +52,16 @@ function redondear(valor) {
 }
 
 function medirUnidades(api) {
-    ejecutar(api, "P_corner_1 = Corner(1, 1)", "leyenda");
-    ejecutar(api, "P_corner_3 = Corner(1, 3)", "leyenda");
-    ejecutar(api, "P_corner_5 = Corner(1, 5)", "leyenda");
+    const ventana = ventanaVisible(api);
 
-    try {
-        const xMinimo = api.getXcoord("P_corner_1");
-        const yMinimo = api.getYcoord("P_corner_1");
-        const xMaximo = api.getXcoord("P_corner_3");
-        const yMaximo = api.getYcoord("P_corner_3");
-        const anchoPixeles = api.getXcoord("P_corner_5");
-        const altoPixeles = api.getYcoord("P_corner_5");
-
-        const unidadX = (xMaximo - xMinimo) / anchoPixeles;
-        const unidadY = (yMaximo - yMinimo) / altoPixeles;
+    if (ventana !== null) {
+        const unidadX = (ventana.xMaximo - ventana.xMinimo) / ventana.anchoPixeles;
+        const unidadY = (ventana.yMaximo - ventana.yMinimo) / ventana.altoPixeles;
 
         if (Number.isFinite(unidadX) && Number.isFinite(unidadY)
             && unidadX > 0 && unidadY > 0) {
             return { unidadX, unidadY };
         }
-    } catch (error) {
-        console.warn("No se pudo medir la vista para la leyenda.", error);
-    } finally {
-        PUNTOS_TEMPORALES.forEach(nombre => eliminar(api, nombre));
     }
 
     return { unidadX: UNIDAD_POR_DEFECTO, unidadY: UNIDAD_POR_DEFECTO };

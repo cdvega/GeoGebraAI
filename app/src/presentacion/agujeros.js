@@ -4,12 +4,40 @@
  * Solo formatea el informe de `analisis/agujeros.js`: no calcula. No añade
  * ruido cuando no hay agujeros (devuelve una lista vacía). Las coordenadas se
  * dibujan con KaTeX y el texto queda como reserva.
+ *
+ * Los agujeros de una función periódica con polos llegan en familia (llevan
+ * `periodo`) y se escriben como las familias de inflexión:
+ * `x = 1 / 2 π + k π, k ∈ ℤ`.
  */
 
 import { latexDeValorCAS } from "./latexConjunto.js";
 
 function formatearValor(valor) {
     return String(valor ?? "").trim().replace(/−/g, "-").replace(/-/g, "−");
+}
+
+function lineaDeAgujero(agujero) {
+    const x = formatearValor(agujero.x);
+    const y = formatearValor(agujero.y);
+
+    return {
+        latex: `\\text{Discontinuidad evitable en } x = ${latexDeValorCAS(agujero.x)}`
+            + `\\text{ (agujero en }\\left(${latexDeValorCAS(agujero.x)}, ${latexDeValorCAS(agujero.y)}\\right)\\text{)}`,
+        texto: `Discontinuidad evitable en x = ${x} (agujero en (${x}, ${y})).`
+    };
+}
+
+function lineaDeFamilia(agujero) {
+    const x = formatearValor(agujero.x);
+    const y = formatearValor(agujero.y);
+    const periodo = formatearValor(agujero.periodo);
+
+    return {
+        latex: `\\text{Discontinuidad evitable en } x = ${latexDeValorCAS(agujero.x)}`
+            + ` + k\\,${latexDeValorCAS(agujero.periodo)},\\ k \\in \\mathbb{Z}`
+            + `\\text{ (agujero en }\\left(${latexDeValorCAS(agujero.x)}, ${latexDeValorCAS(agujero.y)}\\right)\\text{)}`,
+        texto: `Discontinuidad evitable en x = ${x} + k ${periodo}, k ∈ ℤ (agujero en (${x}, ${y})).`
+    };
 }
 
 /**
@@ -26,14 +54,7 @@ export function lineasDeAgujeros(informe) {
         return [];
     }
 
-    return agujeros.map(agujero => {
-        const x = formatearValor(agujero.x);
-        const y = formatearValor(agujero.y);
-
-        return {
-            latex: `\\text{Discontinuidad evitable en } x = ${latexDeValorCAS(agujero.x)}`
-                + `\\text{ (agujero en }\\left(${latexDeValorCAS(agujero.x)}, ${latexDeValorCAS(agujero.y)}\\right)\\text{)}`,
-            texto: `Discontinuidad evitable en x = ${x} (agujero en (${x}, ${y})).`
-        };
-    });
+    return agujeros.map(agujero => (agujero.periodo
+        ? lineaDeFamilia(agujero)
+        : lineaDeAgujero(agujero)));
 }
