@@ -52,7 +52,8 @@ test("x^3/3 - x: concavidad en dos tramos e inflexión en (0, 0)", () => {
 
     assert.deepEqual(inflexion, {
         latex: "\\text{Punto de inflexión en }\\left(0, 0\\right)",
-        texto: "Punto de inflexión en (0, 0)."
+        texto: "Punto de inflexión en (0, 0).",
+        puntos: [{ x: "0", y: "0" }]
     });
 });
 
@@ -197,7 +198,9 @@ test("sen(x): sin InflectionPoint, las inflexiones se dan en familia", () => {
 
     assert.deepEqual(lineasDeCurvatura(informe)[2], {
         latex: "\\text{Puntos de inflexión en } x = k\\,\\pi, k \\in \\mathbb{Z}",
-        texto: "Puntos de inflexión en x = k_{1} π."
+        texto: "Puntos de inflexión en x = k_{1} π.",
+        // La ordenada se calculará por punto con f_1(x).
+        puntos: [{ x: "k_{1} π", y: null, familia: true }]
     });
 });
 
@@ -231,7 +234,8 @@ test("tan(x): la familia de InflectionPoint lleva la ordenada simplificada", () 
 
     assert.deepEqual(lineasDeCurvatura(informe)[2], {
         latex: "\\text{Puntos de inflexión en }\\left(k\\,\\pi, 0\\right),\\ k \\in \\mathbb{Z}",
-        texto: "Puntos de inflexión en (k_{1} π, 0), k ∈ ℤ."
+        texto: "Puntos de inflexión en (k_{1} π, 0), k ∈ ℤ.",
+        puntos: [{ x: "k_{1} π", y: "0", familia: true }]
     });
 });
 

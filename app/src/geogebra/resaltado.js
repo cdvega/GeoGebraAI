@@ -1,0 +1,347 @@
+/**
+ * Resaltado de puntos del análisis en la vista gráfica.
+ *
+ * Al pulsar en el panel la descripción de un punto (cortes con los ejes,
+ * extremos o puntos de inflexión), ese punto se señala en la gráfica: un punto
+ * relleno pequeño en el color de `f_1`, fijo, y a su lado sus coordenadas en
+ * LaTeX, igual que en el panel: un objeto `Text(<laTeX>, <punto>, false, true,
+ * 1, 1)` (texto LaTeX anclado al punto, arriba-derecha).
+ *
+ * Las **familias** (`x = k π`, `x = 1 / 2 π + k π`, con `y` conocida) se
+ * señalan solo en la **ventana visible**: se sustituye el parámetro `k` por
+ * los valores que caen dentro (mismo criterio que los agujeros en familia) y
+ * cada punto se dibuja con su abscisa simplificada por el CAS.
+ *
+ * Solo hay un resaltado a la vez: antes de dibujar se eliminan los marcadores
+ * de la pasada anterior. Lo que no se puede traducir («?», infinito…) no se
+ * dibuja: nunca se inventa una coordenada.
+ */
+
+import { latexDeValorCAS } from "../presentacion/latexConjunto.js";
+import { consultarCAS } from "./cas.js";
+import {
+    colorear,
+    ejecutar,
+    ejecutarConEtiquetas,
+    eliminar
+} from "./comandos.js";
+import { expresionDe, sustituirK, valorNumerico } from "./expresiones.js";
+import { colorFuncion } from "./leyenda.js";
+import { ventanaVisible } from "./ventana.js";
+
+const ESTILO_RELLENO = 0;
+const TAMANO_PUNTO = 4;
+const TOLERANCIA_VENTANA = 1e-9;
+const MAXIMO_PUNTOS = 60;
+
+// El análisis es siempre de f_1: las familias sin ordenada se completan con f_1(x).
+const NOMBRE_FUNCION = "f_1";
+
+let nombresDibujados = [];
+
+function advertir(advertencias, mensaje) {
+    advertencias.push({ tipo: "resaltado", mensaje });
+}
+
+/** LaTeX de las coordenadas, como en el panel: `\left(-1, \frac{2}{3}\right)`. */
+function latexCoordenadas(punto) {
+    return `\\left(${latexDeValorCAS(punto.x)}, ${latexDeValorCAS(punto.y)}\\right)`;
+}
+
+/** Valor numérico de una familia en `k`: la expresión con `k` sustituido. */
+function valorDeFamilia(textoX, k) {
+    return valorNumerico(sustituirK(textoX, `(${k})`));
+}
+
+/**
+ * Rango de valores de `k` para los que la familia `textoX` cae en la ventana
+ * visible. Devuelve `{ desde, hasta }` o null (con advertencia) si la familia
+ * no se puede situar, la ventana no se puede medir o salen demasiados puntos.
+ */
+function rangoDeFamilia(api, textoX, advertencias) {
+    const centro = valorDeFamilia(textoX, 0);
+    const siguiente = valorDeFamilia(textoX, 1);
+
+    if (centro === null || siguiente === null || siguiente === centro) {
+        advertir(advertencias, `No se puede situar la familia x = ${textoX}.`);
+
+        return null;
+    }
+
+    const paso = siguiente - centro;
+    const ventana = ventanaVisible(api);
+
+    if (ventana === null) {
+        advertir(advertencias, `No se pudo medir la ventana visible para señalar x = ${textoX}.`);
+
+        return null;
+    }
+
+    const a = (ventana.xMinimo - centro) / paso;
+    const b = (ventana.xMaximo - centro) / paso;
+    const desde = Math.ceil(Math.min(a, b) - TOLERANCIA_VENTANA);
+    const hasta = Math.floor(Math.max(a, b) + TOLERANCIA_VENTANA);
+
+    if (hasta - desde + 1 > MAXIMO_PUNTOS) {
+        advertir(advertencias, `Hay más de ${MAXIMO_PUNTOS} puntos de la familia x = ${textoX} en la ventana visible; no se señalan.`);
+
+        return null;
+    }
+
+    return { desde, hasta };
+}
+
+/** Texto del CAS simplificado si se puede, para que el rótulo salga limpio (`π`, no `1 π`). */
+function textoSimplificado(api, texto) {
+    const respuesta = consultarCAS(api, `Simplify(${texto})`);
+
+    if (respuesta.estado === "ok" && respuesta.valor.trim() !== "") {
+        return respuesta.valor.trim();
+    }
+
+    return texto;
+}
+
+function aplicarComando(api, comando, etiqueta, advertencias) {
+    try {
+        api.evalCommand(comando);
+    } catch (error) {
+        advertir(
+            advertencias,
+            `No se pudo aplicar «${comando}» a «${etiqueta}»: ${error.message}`
+        );
+    }
+}
+
+function crearPunto(api, etiqueta, x, y, color, advertencias) {
+    try {
+        ejecutar(api, `${etiqueta} = (${x}, ${y})`, "resaltado");
+    } catch (error) {
+        advertir(advertencias, error.message);
+
+        return false;
+    }
+
+    nombresDibujados.push(etiqueta);
+
+    try {
+        colorear(api, etiqueta, color);
+    } catch (error) {
+        advertir(advertencias, error.message);
+    }
+
+    try {
+        api.setLabelVisible(etiqueta, false);
+    } catch (error) {
+        advertir(advertencias, `No se pudo ocultar el rótulo de «${etiqueta}».`);
+    }
+
+    try {
+        api.setFixed(etiqueta, true, false);
+    } catch (error) {
+        advertir(advertencias, `No se pudo fijar «${etiqueta}».`);
+    }
+
+    aplicarComando(api, `SetPointStyle(${etiqueta}, ${ESTILO_RELLENO})`, etiqueta, advertencias);
+    aplicarComando(api, `SetPointSize(${etiqueta}, ${TAMANO_PUNTO})`, etiqueta, advertencias);
+
+    return true;
+}
+
+/**
+ * Crea el texto LaTeX de las coordenadas, anclado al punto y alineado
+ * arriba-derecha (alineación horizontal 1, vertical 1 del comando `Text`).
+ */
+function crearTexto(api, etiquetaPunto, latex, color, advertencias) {
+    let etiqueta;
+
+    try {
+        [etiqueta] = ejecutarConEtiquetas(
+            api,
+            `Text("${latex}", ${etiquetaPunto}, false, true, 1, 1)`,
+            "resaltado"
+        );
+    } catch (error) {
+        advertir(advertencias, error.message);
+
+        return null;
+    }
+
+    nombresDibujados.push(etiqueta);
+
+    try {
+        colorear(api, etiqueta, color);
+    } catch (error) {
+        advertir(advertencias, error.message);
+    }
+
+    try {
+        api.setLabelVisible(etiqueta, false);
+    } catch (error) {
+        advertir(advertencias, `No se pudo ocultar el rótulo de «${etiqueta}».`);
+    }
+
+    try {
+        api.setFixed(etiqueta, true, false);
+    } catch (error) {
+        advertir(advertencias, `No se pudo fijar «${etiqueta}».`);
+    }
+
+    return etiqueta;
+}
+
+/**
+ * Elimina el resaltado anterior. Si la construcción se ha limpiado, los
+ * nombres ya no existen y no se intenta borrarlos.
+ */
+export function borrarResaltado(api) {
+    const nombres = nombresDibujados;
+
+    nombresDibujados = [];
+
+    if (!api || nombres.length === 0) {
+        return;
+    }
+
+    let existentes = null;
+
+    try {
+        if (typeof api.getAllObjectNames === "function") {
+            existentes = new Set(api.getAllObjectNames());
+        }
+    } catch (error) {
+        existentes = null;
+    }
+
+    // En orden inverso: primero los textos (van anclados a los puntos) y
+    // después los puntos.
+    [...nombres].reverse().forEach(nombre => {
+        if (existentes === null || existentes.has(nombre)) {
+            eliminar(api, nombre);
+        }
+    });
+}
+
+/**
+ * Ordenada de un punto de una familia: la de la familia si es un dato
+ * (`familia.y`) o, si no, el valor de la función en esa abscisa, `f_1(x)`
+ * (preguntado al CAS: la ordenada puede cambiar de un punto a otro, como en
+ * los máximos y mínimos de `sen(x)`). Devuelve null si no se puede calcular.
+ */
+function textoOrdenada(api, familia, textoX, advertencias) {
+    if (familia.y !== null && familia.y !== undefined) {
+        return familia.y;
+    }
+
+    const respuesta = consultarCAS(api, `${NOMBRE_FUNCION}(${textoX})`);
+
+    if (respuesta.estado !== "ok") {
+        advertir(advertencias, `No se pudo calcular la ordenada en x = ${textoX}.`);
+
+        return null;
+    }
+
+    const valor = respuesta.valor.trim();
+
+    if (valor === "" || valor === "?") {
+        advertir(advertencias, `No se pudo calcular la ordenada en x = ${textoX}.`);
+
+        return null;
+    }
+
+    return valor;
+}
+
+/**
+ * Señala los puntos de una familia (`{ x: "k_{1} π", y: "0", familia: true }`)
+ * que caen en la ventana visible. Si la ordenada no viene dada (`y: null`) se
+ * calcula para cada punto con `f_1(x)`. Devuelve el contador de etiquetas
+ * actualizado.
+ */
+function resaltarFamilia(api, familia, contador, color, advertencias) {
+    const rango = rangoDeFamilia(api, familia.x, advertencias);
+
+    if (rango === null) {
+        return contador;
+    }
+
+    for (let k = rango.desde; k <= rango.hasta; k += 1) {
+        const textoX = textoSimplificado(api, sustituirK(familia.x, `(${k})`));
+        const x = expresionDe(textoX);
+
+        if (x === null) {
+            advertir(advertencias, `No se pudo dibujar el punto x = ${textoX} de la familia.`);
+            continue;
+        }
+
+        const textoY = textoOrdenada(api, familia, textoX, advertencias);
+
+        if (textoY === null) {
+            continue;
+        }
+
+        const y = expresionDe(textoY);
+
+        if (y === null) {
+            advertir(advertencias, `No se pudo dibujar la ordenada y = ${textoY} en x = ${textoX}.`);
+            continue;
+        }
+
+        contador += 1;
+        const etiqueta = `P_resaltado_${contador}`;
+
+        if (crearPunto(api, etiqueta, x, y, color, advertencias)) {
+            crearTexto(
+                api,
+                etiqueta,
+                latexCoordenadas({ x: textoX, y: textoY }),
+                color,
+                advertencias
+            );
+        }
+    }
+
+    return contador;
+}
+
+/**
+ * Señala en la gráfica los puntos indicados (`{ x, y }` con el texto exacto
+ * del CAS, o `{ x, y, familia: true }` para una familia) que caen en la ventana
+ * visible. Sustituye el resaltado anterior y devuelve `{ etiquetas,
+ * advertencias }`.
+ */
+export function resaltarPuntos(api, puntos = []) {
+    const advertencias = [];
+
+    borrarResaltado(api);
+
+    if (!api || !Array.isArray(puntos)) {
+        return { etiquetas: [], advertencias };
+    }
+
+    const color = colorFuncion(0);
+    let indice = 0;
+
+    puntos.forEach(punto => {
+        if (punto && punto.familia) {
+            indice = resaltarFamilia(api, punto, indice, color, advertencias);
+            return;
+        }
+
+        const x = expresionDe(punto?.x);
+        const y = expresionDe(punto?.y);
+
+        if (x === null || y === null) {
+            return;
+        }
+
+        indice += 1;
+        const etiqueta = `P_resaltado_${indice}`;
+
+        if (crearPunto(api, etiqueta, x, y, color, advertencias)) {
+            crearTexto(api, etiqueta, latexCoordenadas(punto), color, advertencias);
+        }
+    });
+
+    return { etiquetas: [...nombresDibujados], advertencias };
+}

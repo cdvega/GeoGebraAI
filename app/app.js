@@ -22,6 +22,10 @@ import {
     borrarAgujerosDibujados,
     dibujarAgujeros
 } from "./src/geogebra/agujeros.js";
+import {
+    borrarResaltado,
+    resaltarPuntos
+} from "./src/geogebra/resaltado.js";
 import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
 import { lineasDeAsintotas } from "./src/presentacion/asintotas.js";
 import { lineasDeCortes } from "./src/presentacion/cortes.js";
@@ -71,6 +75,9 @@ let functions = [createFunction(1)];
 let appletCreated = false;
 let apiGeoGebra = null;
 let modelosActuales = [];
+
+// Línea del panel cuyo punto está señalado en la gráfica (o null).
+let lineaResaltada = null;
 
 // Estado del análisis dinámico con parámetros.
 let unidadAngularPanel = null;
@@ -1621,6 +1628,57 @@ function dibujarTitulo(elemento, titulo) {
     elemento.innerHTML = html;
 }
 
+/**
+ * Quita la marca de la línea activa y borra el resaltado de la gráfica.
+ */
+function quitarResaltado() {
+    if (apiGeoGebra) {
+        borrarResaltado(apiGeoGebra);
+    }
+
+    if (lineaResaltada) {
+        lineaResaltada.classList.remove("analysis-line--activa");
+        lineaResaltada.setAttribute("aria-pressed", "false");
+    }
+
+    lineaResaltada = null;
+}
+
+/**
+ * Al pulsar en una línea del panel con `puntos`: los señala en la gráfica; si
+ * ya era la línea activa, quita el resaltado.
+ */
+function alPulsarLinea(parrafo, puntos) {
+    if (!apiGeoGebra) {
+        return;
+    }
+
+    if (lineaResaltada === parrafo) {
+        quitarResaltado();
+        return;
+    }
+
+    const resultado = resaltarPuntos(apiGeoGebra, puntos);
+
+    if (resultado.advertencias.length > 0) {
+        console.warn("Advertencias al resaltar el punto:", resultado.advertencias);
+    }
+
+    if (resultado.etiquetas.length === 0) {
+        quitarResaltado();
+        return;
+    }
+
+    if (lineaResaltada) {
+        lineaResaltada.classList.remove("analysis-line--activa");
+        lineaResaltada.setAttribute("aria-pressed", "false");
+    }
+
+    parrafo.classList.add("analysis-line--activa");
+    parrafo.setAttribute("aria-pressed", "true");
+    lineaResaltada = parrafo;
+}
+
 function mostrarAnalisis(lineas, titulo = null) {
     const contenedor = document.querySelector("[data-analysis-result]");
     const encabezado = document.querySelector("[data-analysis-title]");
@@ -1632,6 +1690,7 @@ function mostrarAnalisis(lineas, titulo = null) {
     if (!contenedor) return;
 
     contenedor.innerHTML = "";
+    quitarResaltado();
 
     lineas.forEach(linea => {
         const parrafo = document.createElement("p");
@@ -1659,6 +1718,25 @@ function mostrarAnalisis(lineas, titulo = null) {
             parrafo.textContent = linea.texto;
         } else {
             parrafo.textContent = linea;
+        }
+
+        // Línea con puntos señalables (cortes con los ejes y extremos): al
+        // pulsarla se marcan en la gráfica.
+        if (objeto && Array.isArray(linea.puntos) && linea.puntos.length > 0) {
+            const puntos = linea.puntos;
+
+            parrafo.classList.add("analysis-line--clicable");
+            parrafo.setAttribute("role", "button");
+            parrafo.setAttribute("tabindex", "0");
+            parrafo.setAttribute("aria-pressed", "false");
+
+            parrafo.addEventListener("click", () => alPulsarLinea(parrafo, puntos));
+            parrafo.addEventListener("keydown", evento => {
+                if (evento.key === "Enter" || evento.key === " ") {
+                    evento.preventDefault();
+                    alPulsarLinea(parrafo, puntos);
+                }
+            });
         }
 
         contenedor.appendChild(parrafo);

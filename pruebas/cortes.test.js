@@ -53,11 +53,13 @@ test("una sola raíz se escribe en singular", () => {
     assert.deepEqual(lineasDeCortes(informe), [
         {
             latex: "\\text{Corte con el eje x: } x = 0",
-            texto: "Corte con el eje x: x = 0."
+            texto: "Corte con el eje x: x = 0.",
+            puntos: [{ x: "0", y: "0" }]
         },
         {
             latex: "\\text{Corte con el eje y: } \\left(0, 0\\right)",
-            texto: "Corte con el eje y: (0, 0)."
+            texto: "Corte con el eje y: (0, 0).",
+            puntos: [{ x: "0", y: "0" }]
         }
     ]);
 });
@@ -75,7 +77,8 @@ test("sin raíces reales: conjunto vacío", () => {
         "Sin cortes con el eje x.",
         {
             latex: "\\text{Corte con el eje y: } \\left(0, 1\\right)",
-            texto: "Corte con el eje y: (0, 1)."
+            texto: "Corte con el eje y: (0, 1).",
+            puntos: [{ x: "0", y: "1" }]
         }
     ]);
 });
@@ -129,11 +132,13 @@ test("las raíces irracionales se dibujan como raíces", () => {
 
     assert.deepEqual(cortesX, {
         latex: "\\text{Cortes con el eje x: } x = -\\sqrt{3}, x = \\sqrt{3}",
-        texto: "Cortes con el eje x: x = −sqrt(3); x = sqrt(3)."
+        texto: "Cortes con el eje x: x = −sqrt(3); x = sqrt(3).",
+        puntos: [{ x: "-sqrt(3)", y: "0" }, { x: "sqrt(3)", y: "0" }]
     });
     assert.deepEqual(corteY, {
         latex: "\\text{Corte con el eje y: } \\left(0, -3\\right)",
-        texto: "Corte con el eje y: (0, −3)."
+        texto: "Corte con el eje y: (0, −3).",
+        puntos: [{ x: "0", y: "-3" }]
     });
 });
 
@@ -148,4 +153,6 @@ test("las familias con k se presentan en LaTeX", () => {
     assert.equal(typeof linea, "object");
     assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
     assert.equal(linea.texto, "Corte con el eje x: x = k_{1} π.");
+    // La familia se señala en la ventana visible al pulsar la línea.
+    assert.deepEqual(linea.puntos, [{ x: "k_{1} π", y: "0", familia: true }]);
 });

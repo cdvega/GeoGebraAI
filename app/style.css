@@ -468,6 +468,29 @@ html.con-paleta .paleta-matematica {
     vertical-align: middle;
 }
 
+/* Línea pulsable (cortes con los ejes y extremos): al pulsarla se señala el
+   punto en la gráfica. */
+.analysis-line--clicable {
+    cursor: pointer;
+    border-radius: 6px;
+    padding: 0 6px;
+    transition: background-color 120ms ease;
+}
+
+.analysis-line--clicable:hover {
+    background-color: #e8eef5;
+}
+
+.analysis-line--clicable:focus-visible {
+    outline: 2px solid #8bb9e8;
+    outline-offset: 2px;
+}
+
+/* Línea cuyo punto está señalado ahora mismo en la gráfica. */
+.analysis-line--activa {
+    background-color: #dbe7f5;
+}
+
 .graph-toolbar {
     flex: none;
     height: 54px;

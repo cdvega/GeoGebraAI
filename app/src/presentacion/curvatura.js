@@ -75,19 +75,26 @@ function lineaDeInflexion(punto) {
         if (punto.y !== null && punto.y !== undefined) {
             return {
                 latex: `\\text{Puntos de inflexión en }\\left(${latexDeValorCAS(punto.x)}, ${latexDeValorCAS(punto.y)}\\right),\\ k \\in \\mathbb{Z}`,
-                texto: `Puntos de inflexión en (${punto.x}, ${punto.y}), k ∈ ℤ.`
+                texto: `Puntos de inflexión en (${punto.x}, ${punto.y}), k ∈ ℤ.`,
+                // Familia que se señala en la ventana visible al pulsar la línea.
+                puntos: [{ x: punto.x, y: punto.y, familia: true }]
             };
         }
 
         return {
             latex: `\\text{Puntos de inflexión en } x = ${latexDeValorCAS(punto.x, { conParametros: true })}`,
-            texto: `Puntos de inflexión en x = ${punto.x}.`
+            texto: `Puntos de inflexión en x = ${punto.x}.`,
+            // Familia sin ordenada: al señalar se calculará f_1(x) en cada
+            // punto de la ventana visible.
+            puntos: [{ x: punto.x, y: null, familia: true }]
         };
     }
 
     return {
         latex: `\\text{Punto de inflexión en }\\left(${latexDeValorCAS(punto.x)}, ${latexDeValorCAS(punto.y)}\\right)`,
-        texto: `Punto de inflexión en ${formatearPunto(punto)}.`
+        texto: `Punto de inflexión en ${formatearPunto(punto)}.`,
+        // Punto que se señala en la gráfica al pulsar la línea del panel.
+        puntos: [{ x: punto.x, y: punto.y }]
     };
 }
 

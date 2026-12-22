@@ -18,9 +18,8 @@
  * dibujar los demás.
  */
 
-import { interpretarTextoCAS } from "../presentacion/casTexto.js";
 import { colorear, ejecutar, eliminar } from "./comandos.js";
-import { textoGeoGebra } from "./textoGeoGebra.js";
+import { expresionDe } from "./expresiones.js";
 
 const ESTILO_RELLENO = 0;
 const TAMANO_PUNTO = 4;
@@ -33,33 +32,6 @@ let nombresDibujados = [];
 
 function advertir(advertencias, mensaje) {
     advertencias.push({ tipo: "puntos", mensaje });
-}
-
-/**
- * Convierte un valor del CAS en una expresión de GeoGebra.
- *
- * Devuelve null si no es dibujable: vacío, indeterminado, infinito o una
- * familia con el parámetro interno `k_`.
- */
-function expresionDe(valor) {
-    const texto = String(valor ?? "").trim();
-
-    if (texto === "" || texto === "?"
-        || texto.includes("∞") || texto.includes("k_")) {
-        return null;
-    }
-
-    const ast = interpretarTextoCAS(texto);
-
-    if (ast === null) {
-        return null;
-    }
-
-    try {
-        return textoGeoGebra(ast);
-    } catch (error) {
-        return null;
-    }
 }
 
 function aplicarComando(api, comando, etiqueta, advertencias) {

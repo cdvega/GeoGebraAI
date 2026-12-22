@@ -49,10 +49,19 @@ function lineaCortesX(informe) {
         .map(valor => `x = ${formatearValor(valor)}`)
         .join("; ");
 
-    return {
+    const linea = {
         latex: `\\text{${etiqueta}: } ${expresiones}`,
         texto: `${etiqueta}: ${valores}.`
     };
+
+    // Puntos que se pueden señalar en la gráfica al pulsar la línea: todas las
+    // raíces. Las que son familia (`k₁ π`) se marcan como tales: al señalar se
+    // dibujan las que caen en la ventana visible.
+    const puntos = cortesX.map(valor => (esFamilia(valor)
+        ? { x: valor, y: "0", familia: true }
+        : { x: valor, y: "0" }));
+
+    return puntos.length > 0 ? { ...linea, puntos } : linea;
 }
 
 function lineaCorteY(informe) {
@@ -72,7 +81,8 @@ function lineaCorteY(informe) {
 
     return {
         latex: `\\text{Corte con el eje y: } \\left(0, ${latexDeValorCAS(informe.corteY)}\\right)`,
-        texto: `Corte con el eje y: (0, ${formatearValor(informe.corteY)}).`
+        texto: `Corte con el eje y: (0, ${formatearValor(informe.corteY)}).`,
+        puntos: [{ x: "0", y: informe.corteY }]
     };
 }
 

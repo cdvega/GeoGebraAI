@@ -13,10 +13,9 @@
  * la ventana no se puede medir o salen demasiados, no se dibujan y se advierte.
  */
 
-import { interpretarTextoCAS } from "../presentacion/casTexto.js";
 import { colorear, ejecutar, eliminar } from "./comandos.js";
+import { expresionDe, valorNumerico } from "./expresiones.js";
 import { colorFuncion } from "./leyenda.js";
-import { textoGeoGebra } from "./textoGeoGebra.js";
 import { ventanaVisible } from "./ventana.js";
 
 const ESTILO_RELLENO = 0;
@@ -30,102 +29,6 @@ let nombresDibujados = [];
 
 function advertir(advertencias, mensaje) {
     advertencias.push({ tipo: "agujeros", mensaje });
-}
-
-function expresionDe(valor) {
-    const texto = String(valor ?? "").trim();
-
-    if (texto === "" || texto === "?"
-        || texto.includes("∞") || texto.includes("k_")) {
-        return null;
-    }
-
-    const ast = interpretarTextoCAS(texto);
-
-    if (ast === null) {
-        return null;
-    }
-
-    try {
-        return textoGeoGebra(ast);
-    } catch (error) {
-        return null;
-    }
-}
-
-/**
- * Convierte un texto del CAS en número (`π`, `1 / 2 π`, `sqrt(2)`). Es un
- * cálculo auxiliar de dibujo —decidir qué agujeros de la familia caen en la
- * ventana visible—, no de análisis; si el texto no tiene forma evaluable
- * devuelve null.
- */
-function valorNumerico(valor) {
-    const ast = interpretarTextoCAS(String(valor ?? "").trim());
-
-    return ast === null ? null : evaluarPresentacion(ast);
-}
-
-function evaluarPresentacion(nodo) {
-    if (!nodo || typeof nodo !== "object") {
-        return null;
-    }
-
-    switch (nodo.tipo) {
-        case "numero": {
-            const numero = Number(nodo.texto);
-
-            return Number.isFinite(numero) ? numero : null;
-        }
-
-        case "simbolo":
-            if (nodo.nombre === "π" || nodo.nombre === "pi") {
-                return Math.PI;
-            }
-
-            return nodo.nombre === "e" ? Math.E : null;
-
-        case "operacion": {
-            const valores = nodo.operandos.map(evaluarPresentacion);
-
-            if (valores.some(elemento => elemento === null)) {
-                return null;
-            }
-
-            switch (nodo.operador) {
-                case "+":
-                    return valores.reduce((total, elemento) => total + elemento, 0);
-                case "*":
-                    return valores.reduce((total, elemento) => total * elemento, 1);
-                case "-":
-                    return valores.length === 1 ? -valores[0] : valores[0] - valores[1];
-                case "/":
-                    return valores.length === 2 && valores[1] !== 0
-                        ? valores[0] / valores[1]
-                        : null;
-                case "^":
-                    return valores.length === 2 ? valores[0] ** valores[1] : null;
-                default:
-                    return null;
-            }
-        }
-
-        case "funcion": {
-            const valores = nodo.argumentos.map(evaluarPresentacion);
-
-            if (valores.length !== 1 || valores[0] === null) {
-                return null;
-            }
-
-            if (nodo.nombre === "sqrt") {
-                return Math.sqrt(valores[0]);
-            }
-
-            return nodo.nombre === "abs" ? Math.abs(valores[0]) : null;
-        }
-
-        default:
-            return null;
-    }
 }
 
 function aplicarComando(api, comando) {

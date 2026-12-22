@@ -37,13 +37,18 @@ function lineaDeExtremo(extremo) {
         if (extremo.y === null || extremo.y === undefined) {
             return {
                 latex: `\\text{Extremos en } x = ${xLatex}`,
-                texto: `Extremos en x = ${extremo.x}.`
+                texto: `Extremos en x = ${extremo.x}.`,
+                // Familia sin ordenada: al señalar se calculará f_1(x) en cada
+                // punto de la ventana visible.
+                puntos: [{ x: extremo.x, y: null, familia: true }]
             };
         }
 
         return {
             latex: `\\text{Extremos en } x = ${xLatex},\\ f = ${latexDeValorCAS(extremo.y)}`,
-            texto: `Extremos en x = ${extremo.x}, con f = ${formatearValor(extremo.y)}.`
+            texto: `Extremos en x = ${extremo.x}, con f = ${formatearValor(extremo.y)}.`,
+            // Familia que se señala en la ventana visible al pulsar la línea.
+            puntos: [{ x: extremo.x, y: extremo.y, familia: true }]
         };
     }
 
@@ -51,7 +56,9 @@ function lineaDeExtremo(extremo) {
 
     return {
         latex: `\\text{${etiqueta}}\\left(${latexDeValorCAS(extremo.x)}, ${latexDeValorCAS(extremo.y)}\\right)`,
-        texto: `${etiqueta}${formatearPunto(extremo)}.`
+        texto: `${etiqueta}${formatearPunto(extremo)}.`,
+        // Punto que se señala en la gráfica al pulsar la línea del panel.
+        puntos: [{ x: extremo.x, y: extremo.y }]
     };
 }
 

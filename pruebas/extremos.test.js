@@ -84,7 +84,8 @@ test("si no se puede clasificar, el extremo se muestra sin tipo", () => {
     assert.deepEqual(informe.extremos, [{ x: "2", y: "4", tipo: null }]);
     assert.deepEqual(lineasDeExtremos(informe), [{
         latex: "\\text{Extremo en }\\left(2, 4\\right)",
-        texto: "Extremo en (2, 4)."
+        texto: "Extremo en (2, 4).",
+        puntos: [{ x: "2", y: "4" }]
     }]);
 });
 
@@ -101,11 +102,13 @@ test("presenta máximo y mínimo con coordenadas exactas", () => {
     assert.deepEqual(lineasDeExtremos(informe), [
         {
             latex: "\\text{Máximo en }\\left(-1, \\frac{2}{3}\\right)",
-            texto: "Máximo en (−1, 2 / 3)."
+            texto: "Máximo en (−1, 2 / 3).",
+            puntos: [{ x: "-1", y: "2 / 3" }]
         },
         {
             latex: "\\text{Mínimo en }\\left(1, \\frac{-2}{3}\\right)",
-            texto: "Mínimo en (1, −2 / 3)."
+            texto: "Mínimo en (1, −2 / 3).",
+            puntos: [{ x: "1", y: "-2 / 3" }]
         }
     ]);
 });
@@ -151,6 +154,10 @@ test("los extremos periódicos se presentan como familia y no se clasifican", ()
     assert.match(linea.latex, /\\text\{Extremos en \}/);
     assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
     assert.equal(linea.texto, "Extremos en x = 1 / 2 π + k_{1} π, con f = 1.");
+    // La familia se señala en la ventana visible al pulsar la línea.
+    assert.deepEqual(linea.puntos, [
+        { x: "1 / 2 π + k_{1} π", y: "1", familia: true }
+    ]);
 });
 
 test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
@@ -162,6 +169,7 @@ test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
     const informe = analizarExtremos(api, crearFuncionNormal("sin(x)"));
 
     assert.equal(informe.estado, "ok");
+    // La familia mezcla máximos y mínimos: no tiene una ordenada única.
     assert.deepEqual(informe.extremos, [
         { familia: true, x: "1 / 2 π + k_{1} π", y: null, tipo: null }
     ]);
@@ -174,6 +182,10 @@ test("Extremum vacío: se usan los puntos críticos familiares de f'=0", () => {
     assert.match(linea.latex, /\\text\{Extremos en \}/);
     assert.match(linea.latex, /k \\in \\mathbb\{Z\}/);
     assert.equal(linea.texto, "Extremos en x = 1 / 2 π + k_{1} π.");
+    // La familia se señala; la ordenada se calculará por punto con f_1(x).
+    assert.deepEqual(linea.puntos, [
+        { x: "1 / 2 π + k_{1} π", y: null, familia: true }
+    ]);
 });
 
 test("un punto crítico numérico no se añade como extremo (puede ser inflexión)", () => {

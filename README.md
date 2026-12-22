@@ -3,15 +3,13 @@
 > **Nombre visible de la aplicación: Descartes.**
 > El repositorio conserva el nombre GeoGebraAI; la interfaz y la documentación de la aplicación usan **Descartes**.
 >
-> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (5, incluidas las **funciones periódicas** acotadas y con asíntotas), los **agujeros** (6), las **condiciones con parámetros en el dominio** (13.7) y el **periodo** (7, con verificación de candidatos) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **365 pruebas en verde**; caché `?v=20260612zo`. El **periodo está confirmado** en el dispositivo (`sen(x)=2π`, `sen(3x)=2π/3`, `tan(x)=π`) y se han retirado los logs de diagnóstico. **Verificación del usuario en el navegador: completada**; lo no periódico está confirmado y los únicos errores pendientes están en **funciones periódicas**, que quedan **aparcadas** (§13.8). Ver §13.8 y §14–§17.
+> **Estado actual:** etapas 1 y 2, sub-etapas 3.0–3.4 (análisis con el CAS), 4.1–4.4 (cortes, extremos, monotonía y curvatura), el **Recorrido** (5, incluidas las **funciones periódicas** acotadas y con asíntotas), los **agujeros** (6), las **condiciones con parámetros en el dominio** (13.7), el **periodo** (7, con verificación de candidatos) y el **resaltado de puntos al pulsar el panel** (cortes, extremos e inflexión, familias incluidas) implementados; 4.5 (dibujo de puntos) implementado pero **desactivado** a la espera de una nueva idea. **377 pruebas en verde**; caché `?v=20260612zp`. El **periodo está confirmado** en el dispositivo (`sen(x)=2π`, `sen(3x)=2π/3`, `tan(x)=π`) y se han retirado los logs de diagnóstico. **Verificación del usuario en el navegador: completada**; lo no periódico está confirmado y los únicos errores pendientes están en **funciones periódicas**, que quedan **aparcadas** (§13.8). **Próxima sesión:** resaltar **tramos** de la gráfica (intervalos de monotonía, curvatura, etc.) al pulsar su línea del panel. Ver §13.8 y §14–§17.
 
 ## 1. Descripción del proyecto
 
 GeoGebraAI es un entorno de desarrollo programático para crear construcciones matemáticas y geométricas complejas utilizando **JavaScript y la API oficial de GeoGebra Classic Web**.
 
 El objetivo es generar escenas de GeoGebra mediante código, de forma estructurada, modular, reproducible y verificable.
-
-Las construcciones resultantes deben poder exportarse como archivos `.ggb` independientes, editables y plenamente funcionales en GeoGebra Classic.
 
 El proyecto utiliza el propio motor matemático y geométrico de GeoGebra. No pretende implementar un motor geométrico alternativo ni reproducir sus funcionalidades.
 
@@ -27,7 +25,6 @@ El motor matemático y la representación cubren las **etapas 1 y 2**: interpret
 - Organizar el código mediante módulos especializados.
 - Permitir reconstruir una escena completa desde cero.
 - Comprobar que las construcciones se ejecutan correctamente.
-- Exportar el resultado como archivo `.ggb` independiente y editable.
 - Mantener un código comprensible, mantenible y fácil de ampliar.
 - Interpretar las expresiones matemáticas mediante un analizador propio, sin catálogos cerrados de funciones.
 - Detectar automáticamente los parámetros y preparar sus deslizadores.
@@ -73,7 +70,7 @@ GeoGebraAI/
 │       └── geogebra/           puente con la API de GeoGebra
 │
 ├── pruebas/                    pruebas del motor (no se despliegan)
-├── output/                     archivos generados (.ggb)
+├── output/                     carpeta de archivos generados
 │
 ├── .github/workflows/          despliegue de app/ en GitHub Pages
 ├── package.json
@@ -98,6 +95,7 @@ Contiene los archivos responsables de la aplicación web y de la integración co
 - **Intro** representa las funciones igual que «Representar funciones», también desde campos `readonly`; la tecla **Gráfica** de la paleta llama a la misma función.
 - El panel se actualiza al mover los deslizadores: un listener por parámetro y, tras 250 ms sin cambios, nueva consulta de dominio y fronteras con los valores vigentes y la línea `Parámetros: a = 2; b = −1` (el dibujo sigue siendo paramétrico).
 - La tarjeta de la función 1 recuerda que el análisis se calcula sobre la función 1. Pinta en el panel los informes que devuelve `src/` (KaTeX).
+- Las líneas del panel que describen un punto (cortes con los ejes, extremos y puntos de inflexión) son **pulsables**: al pulsarlas se señala el punto en la gráfica (`geogebra/resaltado.js`); volver a pulsar la misma lo quita y, al recalcular el panel, la marca se limpia. También con teclado (`Tab` + `Intro`/`Espacio`, `role="button"` y `aria-pressed`).
 
 **style.css**
 
@@ -137,6 +135,8 @@ Puente con la API oficial de GeoGebra:
 - `extremos.js`: marcadores de los extremos de los tramos (punto relleno si está incluido; círculo hueco con punto blanco debajo si no), evaluando la expresión del tramo; las fronteras donde los tramos coinciden no se marcan.
 - `asintotas.js`: rectas nativas de las asíntotas finitas de `f_1` (`x = …`, `y = …`, `y = m·x + b`) en granate oscuro, discontinuas, capa 2, fijas y con rótulo (`setCaption` + `setLabelStyle(3)`); borra las anteriores. Las familias infinitas (verticales de `tan(x)`) no se dibujan.
 - `puntos.js`: puntos del análisis (extremos, inflexión y cortes) como puntos nativos; **módulo conservado pero desactivado** (§14.3).
+- `expresiones.js`: utilidades de los textos del CAS: `expresionDe(valor)` (→ sintaxis de GeoGebra, o null si no es dibujable), `valorNumerico(valor)` (→ número; cálculo auxiliar de dibujo para situar familias) y `sustituirK(expresion, valor)` (cambia el parámetro entero por otro texto).
+- `resaltado.js`: señala en la gráfica el punto de la línea pulsada del panel: punto relleno (tamaño 4) en el color de `f_1`, fijo y sin rótulo propio (`P_resaltado_…`), y a su lado sus coordenadas en LaTeX como objeto `Text("\left(x, y\right)", P_resaltado_n, false, true, 1, 1)` (anclado al punto, arriba-derecha; en el color de `f_1` y fijo); solo un resaltado a la vez (`resaltarPuntos`, `borrarResaltado`). Las **familias** (`{ x, y, familia: true }`) se señalan en la **ventana visible**, igual que los agujeros en familia: se sustituye `k` por los valores que caen dentro (tope 60), la abscisa se simplifica con el CAS (`Simplify`) y cada punto lleva su rótulo LaTeX. Si la ordenada de la familia no viene dada (`y: null`, como en los extremos de `sen(x)`), se calcula **punto a punto** preguntando `f_1(x)` (la ordenada puede cambiar de un punto a otro).
 - `agujeros.js`: **punto blanco de fondo + círculo hueco**, en el color de `f_1` (mismo estilo que los extremos no incluidos); en familia (periódicas con polos) solo se dibujan los `k` de la **ventana visible** (abscisa exacta `(<x>) + (<k>) * (<periodo>)`, tope de 60).
 - `ventana.js`: `ventanaVisible(api)` mide el rectángulo visible con puntos `Corner` temporales (`Corner(1, 1)`, `Corner(1, 3)`, `Corner(1, 5)`) y `getXcoord`/`getYcoord`, y los elimina siempre.
 - `cas.js`: enciende el CAS una vez (`api.setPerspective("C")` y vuelta a `"G"`) y consulta `evalCommandCAS` (`ok`, `indeterminado`, `no-disponible`, `error`); no decide qué preguntar. El encendido se comparte entre llamadas concurrentes y espera hasta 5 s.
@@ -155,9 +155,9 @@ Contiene las consultas de análisis delegadas en GeoGebra:
 - `conjuntos.js`: condiciones resueltas → notación de intervalos (`[-1, 3)`, `[0, 1) ∪ (1, +∞)`, `ℝ - {1}`), integrando las exclusiones de la tangente; si el texto no encaja devuelve `null` (el panel muestra las condiciones originales). Ordena las familias (`k_{1} π + 1 / 2 π` → `1 / 2 π + k_{1} π`): `ordenarFamilia` reordena la suma en soluciones y en cotas, sin calcular.
 - `cortes.js`: `Solve(f_1(x) = 0, x)` y `f_1(0)`; estados `ok`, `parcial`, `sin-cortes`, `no-disponible` y `error`.
 - `puntos.js`: interpreta las listas de puntos del CAS (lo comparten extremos e inflexión); conserva como texto crudo lo que no es un punto.
-- `extremos.js`: `Extremum(f_1)` y máximo/mínimo por el signo de `f_1''` (`> 0` / `< 0`); si el CAS no decide, queda sin clasificar. En periódicas (donde `Extremum` suele venir vacío) recurre a `Solve(f_1'(x) = 0, x)` y da los puntos críticos en familia (`x = …, k ∈ ℤ`).
+- `extremos.js`: `Extremum(f_1)` y máximo/mínimo por el signo de `f_1''` (`> 0` / `< 0`); si el CAS no decide, queda sin clasificar. En periódicas (donde `Extremum` suele venir vacío) recurre a `Solve(f_1'(x) = 0, x)` y da los puntos críticos en familia (`x = …, k ∈ ℤ`), sin ordenada: la familia mezcla máximos y mínimos (`sen(x)`: `1/2π + kπ` vale 1 o −1 según la paridad de `k`).
 - `monotonia.js`: `Solve(f_1'(x) > 0 / < 0, x)`, normalizado como el dominio e **intersecado con el dominio** trozo a trozo (`intersecarConElDominio`; la derivada puede existir fuera de él, como en `ln(x)`). En periódicas se **recorta además a una vuelta** `(0, T)` (`recortarALaVuelta`; el CAS resuelve las inecuaciones dentro de un periodo y escribe semirrectas en los bordes). Un fallo en un lado no vacía el otro; si no se puede recortar, no se anuncia la vuelta.
-- `curvatura.js`: `Solve(f_1''(x) > 0 / < 0, x)` para la concavidad e `InflectionPoint(f_1)` para los puntos de inflexión (reutiliza el parser de puntos); un fallo en una parte no vacía las demás. Las concavidades se **intersecan con el dominio** como la monotonía. Los puntos con **coordenadas simbólicas** son familias: la abscisa se ordena y la ordenada se **simplifica con el CAS** (`tan(kπ)` → `0`); si no se reduce a número, se omite. Si `InflectionPoint` viene vacío (no polinómicas), busca raíces de `f_1''` con `Solve(f_1''(x) = 0, x)` y **solo acepta familias** (un cero numérico puede no ser inflexión: `x^4`). En periódicas, concavidades recortadas a una vuelta (`recortarALaVuelta`).
+- `curvatura.js`: `Solve(f_1''(x) > 0 / < 0, x)` para la concavidad e `InflectionPoint(f_1)` para los puntos de inflexión (reutiliza el parser de puntos); un fallo en una parte no vacía las demás. Las concavidades se **intersecan con el dominio** como la monotonía. Los puntos con **coordenadas simbólicas** son familias: la abscisa se ordena y la ordenada se **simplifica con el CAS** (`tan(kπ)` → `0`); si no se reduce a número, se omite. Si `InflectionPoint` viene vacío (no polinómicas), busca raíces de `f_1''` con `Solve(f_1''(x) = 0, x)` y **solo acepta familias** (un cero numérico puede no ser inflexión: `x^4`), sin ordenada. En periódicas, concavidades recortadas a una vuelta (`recortarALaVuelta`).
 - `recorrido.js`: imagen de cada intervalo del dominio (límites laterales + extremos interiores) y su unión; cierra o abre cada extremo según se alcance, y un valor simbólico o ausente deja el recorrido «parcial/indeterminado». **Periódicas:** con el periodo `T`, la imagen es la de una vuelta `[0, T]`: `Extremum(f_1, 0, T)` (respaldo `Assume(0 < x < T, Extremum(f_1))`), `f_1(0)` para los extremos del borde, `Min`/`Max` de intervalo como respaldo, y las cotas se eligen con `Min({…})`/`Max({…})` (comparan exactos). Con **polos o dominio restringido**, la vuelta se trocea (`polosDeUnaVuelta` + `partirEnPolos`) y se une la imagen de los trozos. Método completo en §15.1. Las funciones a trozos quedan indeterminadas por ahora.
 - `agujeros.js`: puntos excluidos aislados (o polos de una vuelta, en periódicas con exclusión en familia) con `LimitBelow`/`LimitAbove` **finitos e iguales** → agujero; asíntota vertical y salto se descartan. En periódicas el agujero va en **familia** (campo `periodo`). No se aplica a las funciones a trozos (sus huecos los marca `geogebra/extremos.js`).
 - `periodo.js`: ecuación funcional `Solve(f_1(x + T) = f_1(x), T)`; generador positivo de la familia (`T = 2kπ` → `2π`), descartando lo que dependa de `x` o sea trivial. Degrada a «indeterminado» sin inventar.
@@ -182,7 +182,7 @@ No calcula nada por su cuenta: la resolución corresponde al CAS.
 - `agujeros.js`: `Discontinuidad evitable en x = 1 (agujero en (1, 2))`; en familia, `Discontinuidad evitable en x = 1 / 2 π + k π, k ∈ ℤ (agujero en (1 / 2 π, 0))`; no añade ruido si no hay.
 - `periodo.js`: `Periodo: 2π`; nada si no se ha hallado.
 
-El panel dibuja ese LaTeX con **KaTeX** (`geogebra/latex.js` para la leyenda). Si KaTeX no estuviera disponible, cae al texto plano sin romper la representación.
+El panel dibuja ese LaTeX con **KaTeX** (`geogebra/latex.js` para la leyenda). Si KaTeX no estuviera disponible, cae al texto plano sin romper la representación. Las líneas de **cortes**, **extremos** y **puntos de inflexión** llevan además `puntos` (destino del resaltado al pulsar la línea): los puntos concretos como `{ x, y }` y las familias como `{ x, y, familia: true }`; las líneas de aviso no lo llevan.
 
 ### 4.3. Carpeta app/src/matematicas/
 
@@ -249,9 +249,7 @@ m.evaluarFuncion(f, 3);           // 4
 
 ### 4.5. Carpeta output/
 
-Contendrá los archivos generados por el proyecto, principalmente las construcciones exportadas en formato `.ggb`.
-
-Los archivos de salida no deben confundirse con el código fuente que genera las construcciones.
+Carpeta para los archivos generados por el proyecto. No debe confundirse con el código fuente que genera las construcciones.
 
 ### 4.6. package.json
 
@@ -417,6 +415,7 @@ Estos comportamientos no se deducen de la documentación y se han comprobado exp
 | `x = 0`, `y = 4` y `y = (m) * x + (b)` crean rectas nativas con etiqueta propia. `evalCommandGetLabels` devuelve sus nombres (`ec1`, `f`, `g`…). | El dibujo usa ecuaciones implícitas, no puntos auxiliares, y guarda los nombres para poder borrarlas al redibujar. |
 | `setColor(obj, 128, 0, 32)`, `setLineStyle(obj, 1)`, `setLineThickness(obj, 2)` y `setLayer(obj, 2)` dejan la recta granate oscuro, discontinua, fina y por encima de la cuadrícula. | Las asíntotas se distinguen de las funciones y de los ejes. |
 | `setCaption(obj, "x = 0")`, `setLabelVisible(obj, true)` y `setLabelStyle(obj, 3)` muestran el valor como rótulo; `setFixed(obj, true, false)` evita arrastrarla. | Las etiquetas `x = 0`, `y = 4`, `y = x` y `y = π/2` coinciden con el panel. |
+| `Text(<texto>, <punto>, <sustituir>, <LaTeX>, <h>, <v>)` (manual oficial): con el cuarto argumento a `true` dibuja LaTeX anclado a ese punto; `<h>` y `<v>` son la alineación horizontal y vertical (`-1`, `0`, `1`). La leyenda lo usa con `1, -1` (esquina superior izquierda del texto). | El resaltado escribe las coordenadas con `Text("\left(x, y\right)", P_resaltado_n, false, true, 1, 1)` para dejarlas arriba-derecha del punto (visto en el navegador). |
 | `Extremum(f_1)` devuelve `{}` en una función periódica (`sen(x)`), como ya se suponía; en cambio `Extremum(f_1, 0, 2*pi)` devuelve los extremos **exactos** del intervalo: `{(π / 2, 1), (3π / 2, -1)}`. La ayuda del comando solo advierte de que es numérico en la vista de álgebra, no en el CAS. | El recorrido de una periódica se apoya en esa consulta. Como el intervalo es abierto, los extremos del borde se añaden con `f_1(0)` (es el caso del máximo de `cos(x)` en 0). |
 | `Assume(0 < x < 2 π, Extremum(f_1))` devuelve el mismo resultado exacto y acepta `2*pi` y `2 π` indistintamente. Emite el aviso interno de Giac `ggbextremumfun, ggbextvar declared as global variable(s)`, sin efecto sobre el resultado. | Es el respaldo cuando `Extremum` con intervalo viniera vacío. |
 | `Min(f_1, 0, 2*pi)` → `(3π / 2, -1)` y `Max(f_1, 0, 2*pi)` → `(π / 2, 1)`: exactos y correctos aunque la función tenga máximo **y** mínimo en el intervalo (la ayuda del comando avisa de que solo admite un extremo local). | Sirven de respaldo de las cotas cuando `Extremum` no devuelve puntos; en ese caso el recorrido se marca «parcial». |
@@ -446,18 +445,7 @@ La reconstrucción debe ser reproducible: ejecutar varias veces el mismo proceso
 
 ## 8. Exportación de construcciones
 
-El formato final de las construcciones será `.ggb`, el formato nativo de GeoGebra.
-
-Los archivos deben:
-
-- Poder abrirse directamente en GeoGebra Classic.
-- Conservar los objetos y sus relaciones matemáticas.
-- Permitir la edición manual posterior.
-- Ser independientes del entorno JavaScript que los generó.
-
-Durante las primeras fases, la exportación puede realizarse mediante la interfaz de GeoGebra.
-
-La exportación programática mediante la API se incorporará cuando sea necesaria y después de verificar su funcionamiento.
+**No es un objetivo del proyecto** (decisión tomada: no se implementa la exportación programática a `.ggb`). El formato `.ggb` es el nativo de GeoGebra y, si en algún momento se necesita un archivo, puede guardarse desde el propio menú de GeoGebra; se comprobó que así conserva las rectas de las asíntotas, sus rótulos y estilos.
 
 ## 9. Arquitectura modular futura
 
@@ -531,7 +519,6 @@ Una funcionalidad se considerará terminada cuando:
 - El cálculo matemático proceda de GeoGebra cuando la integración esté disponible; el motor propio solo interpreta y estructura.
 - La reconstrucción no acumule objetos ni produzca resultados inesperados.
 - No se hayan roto funcionalidades anteriores.
-- La construcción pueda exportarse y abrirse correctamente en formato `.ggb` cuando corresponda.
 
 La precisión matemática tiene prioridad sobre la apariencia visual.
 
@@ -558,15 +545,14 @@ Reglas de la etapa (siguen vigentes):
 - Un límite indeterminado llega como `?`: en las asíntotas significa «sin asíntota horizontal/oblicua» y no genera aviso.
 - No se dibujan familias infinitas de verticales (`tan(x)`): solo se muestran en el panel, con `x = kπ + π/2, k ∈ ℤ` en KaTeX.
 - **13.7:** las condiciones que solo dependen de un parámetro (`sqrt(a)`, `raiz(a, x)`, denominadores) se conservan completas en `condiciones.js` (`(a) ≥ 0`, `(a) ≠ 0`…) y se comprueban con el CAS: como no dependen de x, o se cumplen siempre o nunca; si el CAS responde `false`, el dominio queda vacío (∅).
-- El `.ggb` exportado conserva las rectas de las asíntotas, sus rótulos y estilos (confirmado por el usuario).
 
 ### 13.8. Estado actual y cómo retomar
 
-**Implementado y probado automáticamente** (detalle en §14–§17 y en los módulos de §4.2): etapas 1 y 2; 3.0–3.4 (dominio, fronteras, asíntotas y su dibujo, panel definitivo); 4.1–4.4 (cortes, extremos, monotonía, curvatura); 4.5 implementado pero **desactivado**; 13.7 (condiciones con parámetros); 5 (recorrido); 6 (agujeros); 7 (periodo). `npm test` en verde con **365 pruebas**. Caché: `?v=20260612zo`.
+**Implementado y probado automáticamente** (detalle en §14–§17 y en los módulos de §4.2): etapas 1 y 2; 3.0–3.4 (dominio, fronteras, asíntotas y su dibujo, panel definitivo); 4.1–4.4 (cortes, extremos, monotonía, curvatura); 4.5 implementado pero **desactivado**; 13.7 (condiciones con parámetros); 5 (recorrido); 6 (agujeros); 7 (periodo). `npm test` en verde con **377 pruebas**. Caché: `?v=20260612zp`.
 
 **Verificación del usuario (navegador)**
 
-- **Completada.** Lo comprobado **fuera de las funciones periódicas** es correcto: asíntotas y panel (3.3–3.4, incluido el `.ggb` exportado), 4.1–4.4 con las funciones de referencia y una a trozos, recorrido de las no periódicas, agujeros de puntos aislados y leyenda. Los **errores están todos en funciones periódicas**, aparcadas.
+- **Completada.** Lo comprobado **fuera de las funciones periódicas** es correcto: asíntotas y panel (3.3–3.4), 4.1–4.4 con las funciones de referencia y una a trozos, recorrido de las no periódicas, agujeros de puntos aislados y leyenda. Los **errores están todos en funciones periódicas**, aparcadas.
 - **Confirmado antes en el dispositivo (periódicas):** periodo (`sen(x)`→`2π`, `sen(3x)`→`2π/3`, `tan(x)`→`π`); recorrido 5b/5c (ejemplos en §15.2); monotonía y curvatura (cabeceras `Monotonía en (0, 2π):` y `Concavidad en (0, 2π):` con líneas indentadas; puntos de inflexión en familia: `tan(x)` → `(kπ, 0)`, `sen(x)` → `x = kπ`); monotonía y curvatura intersecadas con el dominio (`ln(x)`, `1/x`).
 
 **Aparcado: funciones periódicas (con errores pendientes)**
@@ -581,12 +567,15 @@ La verificación del usuario ha encontrado **varios errores, todos en funciones 
 
 **Siguientes pasos**
 
+- **Próxima sesión — resaltado de tramos:** al pulsar en el panel una línea de intervalo (monotonía, curvatura, dominio, recorrido…) se resaltará esa parte de la gráfica; falta acordar cómo (trazo más grueso de la curva en el intervalo, banda vertical sombreada…).
+- **Resaltado al pulsar (hecho, primera parte):** cortes con los ejes, extremos relativos y puntos de inflexión, incluidos los de las familias periódicas en la ventana visible; faltan asíntotas y agujeros.
 - **Funciones periódicas: aparcadas** con los errores de la verificación (ver «Aparcado» arriba). Al retomarlas: recoger y corregir esos errores, el dominio de `1/tan(x)`, la documentación y las pruebas de `periodo.js` y la reconfirmación del recorrido 5c/5d y de los agujeros en familia.
 - **4.5 (desactivado):** reactivar el dibujo de puntos cuando se acuerde la nueva idea.
 
 **Limitaciones conocidas**
 
 - Los únicos fallos abiertos están en funciones periódicas, aparcadas junto con su análisis (ver «Aparcado»).
+- Por ahora solo son pulsables las líneas de cortes, extremos y puntos de inflexión; el resto de secciones no. En las familias se señalan solo los puntos que caen en la ventana visible al analizar (como los agujeros en familia), con tope de 60 puntos.
 - Las familias infinitas de asíntotas verticales de `tan(x)` no se dibujan; solo se muestran en el panel. Los agujeros en familia sí se dibujan, pero solo los que caen en la ventana visible al analizar: al hacer zoom o desplazar la vista no se recolocan hasta la próxima representación.
 - El análisis es siempre de `f_1`; las demás funciones solo se representan.
 - Las asíntotas `x = 0` e `y = 0` coinciden con los ejes y pueden quedar visualmente superpuestas.
@@ -596,9 +585,10 @@ La verificación del usuario ha encontrado **varios errores, todos en funciones 
 **Para retomar en un chat nuevo**
 
 1. Leer los apartados 13.8 y 14–17 (este documento describe el estado real).
-2. Ejecutar `npm test` (debe dar **365 en verde**).
+2. Ejecutar `npm test` (debe dar **377 en verde**).
 3. La verificación del usuario está hecha: lo no periódico está confirmado y solo quedan errores en funciones periódicas, aparcadas.
 4. Si se retoman las periódicas: reproducir los errores de la verificación y anotar en §6.3 cualquier formato real del CAS que aparezca.
+5. Próximo trabajo acordado: **resaltado de tramos** (intervalos de monotonía, curvatura, etc.) al pulsar su línea del panel; ver «Siguientes pasos».
 
 **Archivos clave de 3.3:** `app/src/analisis/asintotas.js`, `app/src/geogebra/asintotas.js`, `app/src/presentacion/asintotas.js`, `app/src/presentacion/latexConjunto.js`, `app/src/geogebra/cas.js`, `app/app.js`, `pruebas/asintotas.test.js` y `pruebas/asintotasDibujo.test.js`.
 
@@ -639,6 +629,7 @@ No existe un comando directo de monotonía ni de concavidad por intervalos: se o
   - Los extremos **periódicos** se presentan como **familia** (`x = …, k ∈ ℤ`) en el panel, sin clasificar ni dibujar; si `Extremum(f_1)` viene vacío se recurre a `Solve(f_1'(x) = 0, x)` y solo se aceptan familias. (Formato real de `Extremum(f_1)` en periódicas: pendiente de confirmar, aparcado con ellas.)
   - Detalles de cada módulo en §4.2 y comandos en §14.1.
 - **4.5 implementada pero DESACTIVADA** (dibujo de puntos): se conservan `geogebra/puntos.js` y `pruebas/puntosDibujo.test.js` (5 casos); `app.js` ya no llama a `dibujarPuntos`. Los envoltorios de cortes/extremos/curvatura siguen devolviendo `{ informe, lineas }` para reactivarlo.
+- **Resaltado al pulsar (primera parte):** las líneas de cortes con los ejes, de extremos y de puntos de inflexión llevan `puntos` y son pulsables; al pulsarlas se señalan sus puntos en la gráfica (`geogebra/resaltado.js`: punto relleno en el color de `f_1` y, a su lado, sus coordenadas en LaTeX con el comando `Text`, en `\left(x, y\right)`) y al volver a pulsarlas se quita; al recalcular el panel la marca se limpia. Las **familias** (`k ∈ ℤ`) se señalan en la **ventana visible** (tope 60 puntos, abscisa simplificada con `Simplify`); si la familia no trae ordenada (`sen(x)` en extremos e inflexión), se calcula por punto con `f_1(x)` — así los extremos de `sen(x)` salen con `1` en los máximos y `−1` en los mínimos. Pruebas: `pruebas/resaltado.test.js` (12 casos) y los `puntos` comprobados en `cortes.test.js`, `extremos.test.js` y `curvatura.test.js`. Siguiente paso (próxima sesión): resaltar **tramos** (intervalos) — ver §13.8.
 - **Confirmado por el usuario** en el navegador con `x^2 - 1`, `1/x`, `sqrt(x)`, `x^3/3 - x`, `atan(x)` y una función a trozos (los errores están solo en periódicas; §13.8).
 - **13.7 (condiciones con parámetros):** implementada después (ver §13.7 y §13.8).
 
