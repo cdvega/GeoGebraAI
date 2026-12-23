@@ -1,5 +1,6 @@
 /**
- * Resaltado de puntos, tramos y asíntotas del análisis en la vista gráfica.
+ * Resaltado de puntos, tramos, asíntotas y agujeros del análisis en la vista
+ * gráfica.
  *
  * Al pulsar en el panel la descripción de un punto (cortes con los ejes,
  * extremos o puntos de inflexión), ese punto se señala en la gráfica: un punto
@@ -20,11 +21,18 @@
  * dibujada se hace más gruesa y con un granate más vivo (`geogebra/asintotas.js`,
  * `destacarAsintotas`), y se restaura al quitar el resaltado.
  *
- * Solo hay un resaltado a la vez (puntos, tramos o asíntotas): antes de dibujar
- * se eliminan los marcadores de la pasada anterior. Lo que no se puede traducir
- * («?», infinito…) no se dibuja: nunca se inventa una coordenada.
+ * Un **agujero** se destaca agrandando su marcador (fondo y círculo hueco) al
+ * pulsar su línea del panel (`geogebra/agujeros.js`, `destacarAgujero`).
+ *
+ * Solo hay un resaltado a la vez (puntos, tramos, asíntotas o agujeros): antes
+ * de dibujar se eliminan los marcadores de la pasada anterior. Lo que no se
+ * puede traducir («?», infinito…) no se dibuja: nunca se inventa una coordenada.
  */
 
+import {
+    destacarAgujero,
+    quitarDestacadoDeAgujeros
+} from "./agujeros.js";
 import {
     destacarAsintotas,
     destacarFamiliaDeAsintotas,
@@ -199,9 +207,9 @@ function crearTexto(api, etiquetaPunto, latex, color, advertencias) {
 }
 
 /**
- * Elimina el resaltado anterior, sea de puntos, de tramos o de asíntotas. Si la
- * construcción se ha limpiado, los nombres ya no existen y no se intenta
- * borrarlos.
+ * Elimina el resaltado anterior, sea de puntos, de tramos, de asíntotas o de un
+ * agujero. Si la construcción se ha limpiado, los nombres ya no existen y no
+ * se intenta borrarlos.
  */
 export function borrarResaltado(api) {
     const nombres = nombresDibujados;
@@ -210,6 +218,7 @@ export function borrarResaltado(api) {
 
     borrarTramos(api);
     quitarDestacadoDeAsintotas(api);
+    quitarDestacadoDeAgujeros(api);
 
     if (!api || nombres.length === 0) {
         return;
@@ -392,4 +401,16 @@ export function resaltarAsintotasEnFamilia(api, familia = "") {
     borrarResaltado(api);
 
     return destacarFamiliaDeAsintotas(api, familia);
+}
+
+/**
+ * Agranda en la gráfica el marcador del agujero indicado (su índice en el
+ * informe de agujeros). En una familia agranda todos los marcadores dibujados
+ * en la ventana visible. Sustituye el resaltado anterior y devuelve
+ * `{ etiquetas, advertencias }`.
+ */
+export function resaltarAgujero(api, indice) {
+    borrarResaltado(api);
+
+    return destacarAgujero(api, indice);
 }

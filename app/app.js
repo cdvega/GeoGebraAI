@@ -24,6 +24,7 @@ import {
 } from "./src/geogebra/agujeros.js";
 import {
     borrarResaltado,
+    resaltarAgujero,
     resaltarAsintotas,
     resaltarAsintotasEnFamilia,
     resaltarPuntos,
@@ -1673,8 +1674,11 @@ function alPulsarLinea(parrafo, linea) {
         resultado = resaltarTramos(apiGeoGebra, linea.tramos);
     } else if (Array.isArray(linea.asintotas) && linea.asintotas.length > 0) {
         resultado = resaltarAsintotas(apiGeoGebra, linea.asintotas);
+    } else if (typeof linea.asintotasFamilia === "string"
+        && linea.asintotasFamilia !== "") {
+        resultado = resaltarAsintotasEnFamilia(apiGeoGebra, linea.asintotasFamilia);
     } else {
-        resultado = resaltarAsintotasEnFamilia(apiGeoGebra, linea.asintotasFamilia ?? "");
+        resultado = resaltarAgujero(apiGeoGebra, linea.agujero);
     }
 
     if (resultado.advertencias.length > 0) {
@@ -1699,8 +1703,9 @@ function alPulsarLinea(parrafo, linea) {
 /**
  * Indica si una línea del panel se puede señalar en la gráfica: lleva puntos
  * (cortes con los ejes, extremos, puntos de inflexión), tramos (intervalos de
- * monotonía o curvatura), asíntotas (los rótulos de las rectas dibujadas) o una
- * familia de asíntotas verticales (`asintotasFamilia`).
+ * monotonía o curvatura), asíntotas (los rótulos de las rectas dibujadas), una
+ * familia de asíntotas verticales (`asintotasFamilia`) o un agujero
+ * (`agujero`: su índice en el informe).
  */
 function tieneResaltado(linea) {
     const puntos = Array.isArray(linea.puntos) ? linea.puntos : [];
@@ -1709,7 +1714,8 @@ function tieneResaltado(linea) {
     const familia = typeof linea.asintotasFamilia === "string"
         && linea.asintotasFamilia !== "";
 
-    return puntos.length > 0 || tramos.length > 0 || asintotas.length > 0 || familia;
+    return puntos.length > 0 || tramos.length > 0 || asintotas.length > 0
+        || familia || typeof linea.agujero === "number";
 }
 
 function mostrarAnalisis(lineas, titulo = null) {

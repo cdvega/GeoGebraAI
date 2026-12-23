@@ -6,8 +6,14 @@ import { analizarAgujeros } from "../app/src/analisis/agujeros.js";
 import { lineasDeAgujeros } from "../app/src/presentacion/agujeros.js";
 import {
     borrarAgujerosDibujados,
-    dibujarAgujeros
+    destacarAgujero,
+    dibujarAgujeros,
+    quitarDestacadoDeAgujeros
 } from "../app/src/geogebra/agujeros.js";
+import {
+    borrarResaltado,
+    resaltarAgujero
+} from "../app/src/geogebra/resaltado.js";
 
 /** API de análisis: responde a las consultas indicadas; el resto, "?". */
 function apiQueResponde(respuestas) {
@@ -36,7 +42,8 @@ test("(x^2 - 1)/(x - 1): agujero en (1, 2)", () => {
     assert.deepEqual(lineasDeAgujeros(informe), [{
         latex: "\\text{Discontinuidad evitable en } x = 1\\text{ (agujero en }"
             + "\\left(1, 2\\right)\\text{)}",
-        texto: "Discontinuidad evitable en x = 1 (agujero en (1, 2))."
+        texto: "Discontinuidad evitable en x = 1 (agujero en (1, 2)).",
+        agujero: 0
     }]);
 });
 
@@ -102,7 +109,8 @@ test("1/tan(x): agujero en familia (x = 1 / 2 π + k π)", () => {
     assert.deepEqual(lineasDeAgujeros(informe), [{
         latex: "\\text{Discontinuidad evitable en } x = \\frac{1}{2}\\,\\pi + k\\,\\pi,\\ k \\in \\mathbb{Z}"
             + "\\text{ (agujero en }\\left(\\frac{1}{2}\\,\\pi, 0\\right)\\text{)}",
-        texto: "Discontinuidad evitable en x = 1 / 2 π + k π, k ∈ ℤ (agujero en (1 / 2 π, 0))."
+        texto: "Discontinuidad evitable en x = 1 / 2 π + k π, k ∈ ℤ (agujero en (1 / 2 π, 0)).",
+        agujero: 0
     }]);
 });
 
@@ -250,4 +258,141 @@ test("si la ventana no se puede medir no se dibuja la familia", () => {
     assert.deepEqual(resultado.etiquetas, []);
     assert.equal(resultado.advertencias.length, 1);
     assert.match(resultado.advertencias[0].mensaje, /ventana visible/);
+});
+
+test("cada línea de agujero lleva su índice en el informe", () => {
+    const lineas = lineasDeAgujeros({
+        agujeros: [
+            { x: "1", y: "2" },
+            { x: "1 / 2 π", y: "0", periodo: "π" }
+        ]
+    });
+
+    assert.equal(lineas[0].agujero, 0);
+    assert.equal(lineas[1].agujero, 1);
+});
+
+test("destacar un agujero agranda su marcador (fondo y hueco) y se restaura", () => {
+    const { api, estado } = apiDibujo();
+
+    dibujarAgujeros(api, { agujeros: [{ x: "1", y: "2" }] });
+    estado.comandos = [];
+
+    const resultado = destacarAgujero(api, 0);
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.deepEqual(resultado.etiquetas, ["P_agujero_1_fondo", "P_agujero_1"]);
+    assert.deepEqual(estado.comandos, [
+        "SetPointSize(P_agujero_1_fondo, 6)",
+        "SetPointSize(P_agujero_1, 6)"
+    ]);
+
+    estado.comandos = [];
+    quitarDestacadoDeAgujeros(api);
+
+    assert.deepEqual(estado.comandos, [
+        "SetPointSize(P_agujero_1_fondo, 3)",
+        "SetPointSize(P_agujero_1, 3)"
+    ]);
+
+    // El registro queda vacío: una segunda llamada no cambia nada.
+    estado.comandos = [];
+    quitarDestacadoDeAgujeros(api);
+
+    assert.deepEqual(estado.comandos, []);
+});
+
+test("destacar un agujero de familia agranda todos sus marcadores dibujados", () => {
+    const { api, estado } = apiDibujo({
+        xMinimo: -4,
+        xMaximo: 4,
+        yMinimo: -3,
+        yMaximo: 3,
+        anchoPixeles: 800,
+        altoPixeles: 600
+    });
+
+    // x = 1 / 2 π + k π en (−4, 4): dos marcadores (k = −1 y 0).
+    dibujarAgujeros(api, {
+        agujeros: [{ x: "1 / 2 π", y: "0", periodo: "π" }]
+    });
+    estado.comandos = [];
+
+    const resultado = destacarAgujero(api, 0);
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.deepEqual(resultado.etiquetas, [
+        "P_agujero_1_fondo", "P_agujero_1",
+        "P_agujero_2_fondo", "P_agujero_2"
+    ]);
+    assert.equal(estado.comandos.length, 4);
+    assert.ok(estado.comandos.every(
+        comando => comando.startsWith("SetPointSize(") && comando.endsWith(", 6)")
+    ));
+});
+
+test("un agujero que no está dibujado avisa y no destaca nada", () => {
+    const { api, estado } = apiDibujo(null);
+
+    dibujarAgujeros(api, {
+        agujeros: [{ x: "1 / 2 π", y: "0", periodo: "π" }]
+    });
+    estado.comandos = [];
+
+    const resultado = destacarAgujero(api, 0);
+
+    assert.deepEqual(resultado.etiquetas, []);
+    assert.equal(resultado.advertencias.length, 1);
+    assert.match(resultado.advertencias[0].mensaje, /dibujado/);
+    assert.deepEqual(estado.comandos, []);
+});
+
+test("resaltar un agujero sustituye al anterior y se quita al limpiar", () => {
+    const { api, estado } = apiDibujo();
+
+    dibujarAgujeros(api, {
+        agujeros: [{ x: "1", y: "2" }, { x: "3", y: "4" }]
+    });
+    estado.comandos = [];
+
+    const primero = resaltarAgujero(api, 0);
+
+    assert.deepEqual(primero.etiquetas, ["P_agujero_1_fondo", "P_agujero_1"]);
+    assert.deepEqual(estado.comandos, [
+        "SetPointSize(P_agujero_1_fondo, 6)",
+        "SetPointSize(P_agujero_1, 6)"
+    ]);
+
+    estado.comandos = [];
+    const segundo = resaltarAgujero(api, 1);
+
+    assert.deepEqual(segundo.etiquetas, ["P_agujero_2_fondo", "P_agujero_2"]);
+    // Primero se restaura el anterior y después se agranda el nuevo.
+    assert.deepEqual(estado.comandos, [
+        "SetPointSize(P_agujero_1_fondo, 3)",
+        "SetPointSize(P_agujero_1, 3)",
+        "SetPointSize(P_agujero_2_fondo, 6)",
+        "SetPointSize(P_agujero_2, 6)"
+    ]);
+
+    estado.comandos = [];
+    borrarResaltado(api);
+
+    assert.deepEqual(estado.comandos, [
+        "SetPointSize(P_agujero_2_fondo, 3)",
+        "SetPointSize(P_agujero_2, 3)"
+    ]);
+});
+
+test("al redibujar se olvida el destacado anterior", () => {
+    const { api, estado } = apiDibujo();
+
+    dibujarAgujeros(api, { agujeros: [{ x: "1", y: "2" }] });
+    destacarAgujero(api, 0);
+    dibujarAgujeros(api, { agujeros: [{ x: "1", y: "2" }] });
+    estado.comandos = [];
+
+    quitarDestacadoDeAgujeros(api);
+
+    assert.deepEqual(estado.comandos, []);
 });

@@ -5,5 +5,5 @@
     * Recorrido de sen(1/x)
     * Falta agujero en x/sen(x)
     * AV y p.i. en 1/tan(x)
-- f1(x)=x/sin⁡(x)
-- Que al pulsar en la descripción de cada cosa, se resalte en la gráfica 
+    * f1(x)=x/sin⁡(x)
+* 

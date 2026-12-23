@@ -8,6 +8,10 @@
  * Los agujeros de una función periódica con polos llegan en familia (llevan
  * `periodo`) y se escriben como las familias de inflexión:
  * `x = 1 / 2 π + k π, k ∈ ℤ`.
+ *
+ * Cada línea lleva `agujero` con su índice en `informe.agujeros`: al pulsarla
+ * se destaca en la gráfica el marcador dibujado con ese mismo índice
+ * (`geogebra/agujeros.js`).
  */
 
 import { latexDeValorCAS } from "./latexConjunto.js";
@@ -16,18 +20,21 @@ function formatearValor(valor) {
     return String(valor ?? "").trim().replace(/−/g, "-").replace(/-/g, "−");
 }
 
-function lineaDeAgujero(agujero) {
+function lineaDeAgujero(agujero, indice) {
     const x = formatearValor(agujero.x);
     const y = formatearValor(agujero.y);
 
     return {
         latex: `\\text{Discontinuidad evitable en } x = ${latexDeValorCAS(agujero.x)}`
             + `\\text{ (agujero en }\\left(${latexDeValorCAS(agujero.x)}, ${latexDeValorCAS(agujero.y)}\\right)\\text{)}`,
-        texto: `Discontinuidad evitable en x = ${x} (agujero en (${x}, ${y})).`
+        texto: `Discontinuidad evitable en x = ${x} (agujero en (${x}, ${y})).`,
+        // Posición en `informe.agujeros`: la misma con la que se dibuja el
+        // marcador, para poder destacarlo al pulsar la línea.
+        agujero: indice
     };
 }
 
-function lineaDeFamilia(agujero) {
+function lineaDeFamilia(agujero, indice) {
     const x = formatearValor(agujero.x);
     const y = formatearValor(agujero.y);
     const periodo = formatearValor(agujero.periodo);
@@ -36,7 +43,8 @@ function lineaDeFamilia(agujero) {
         latex: `\\text{Discontinuidad evitable en } x = ${latexDeValorCAS(agujero.x)}`
             + ` + k\\,${latexDeValorCAS(agujero.periodo)},\\ k \\in \\mathbb{Z}`
             + `\\text{ (agujero en }\\left(${latexDeValorCAS(agujero.x)}, ${latexDeValorCAS(agujero.y)}\\right)\\text{)}`,
-        texto: `Discontinuidad evitable en x = ${x} + k ${periodo}, k ∈ ℤ (agujero en (${x}, ${y})).`
+        texto: `Discontinuidad evitable en x = ${x} + k ${periodo}, k ∈ ℤ (agujero en (${x}, ${y})).`,
+        agujero: indice
     };
 }
 
@@ -54,7 +62,7 @@ export function lineasDeAgujeros(informe) {
         return [];
     }
 
-    return agujeros.map(agujero => (agujero.periodo
-        ? lineaDeFamilia(agujero)
-        : lineaDeAgujero(agujero)));
+    return agujeros.map((agujero, indice) => (agujero.periodo
+        ? lineaDeFamilia(agujero, indice)
+        : lineaDeAgujero(agujero, indice)));
 }
