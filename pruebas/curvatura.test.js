@@ -50,6 +50,14 @@ test("x^3/3 - x: concavidad en dos tramos e inflexión en (0, 0)", () => {
     assert.equal(typeof abajo, "object");
     assert.equal(abajo.texto, "Cóncava hacia abajo (⌢) en (-∞, 0).");
 
+    // Los tramos acompañan a la línea para poder resaltarlos en la gráfica.
+    assert.deepEqual(arriba.tramos, [
+        { inferior: { valor: "0", incluido: false }, superior: null }
+    ]);
+    assert.deepEqual(abajo.tramos, [
+        { inferior: null, superior: { valor: "0", incluido: false } }
+    ]);
+
     assert.deepEqual(inflexion, {
         latex: "\\text{Punto de inflexión en }\\left(0, 0\\right)",
         texto: "Punto de inflexión en (0, 0).",
@@ -72,7 +80,9 @@ test("x^2: la tautología {x = x} del CAS es toda la recta", () => {
 
     assert.deepEqual(arriba, {
         latex: "\\text{Cóncava hacia arriba } (\\smile) \\text{ en } \\mathbb{R}",
-        texto: "Cóncava hacia arriba (⌣) en ℝ."
+        texto: "Cóncava hacia arriba (⌣) en ℝ.",
+        // Toda la recta: un tramo sin cotas que se resalta con trazo grueso.
+        tramos: [{ inferior: null, superior: null }]
     });
     assert.equal(abajo, "Sin intervalos de concavidad hacia abajo.");
 });
@@ -104,7 +114,10 @@ test("un lado indeterminado no vacía el resto", () => {
     assert.deepEqual(lineasDeCurvatura(informe), [
         {
             latex: "\\text{Cóncava hacia arriba } (\\smile) \\text{ en } \\left(0, \\infty\\right)",
-            texto: "Cóncava hacia arriba (⌣) en (0, +∞)."
+            texto: "Cóncava hacia arriba (⌣) en (0, +∞).",
+            tramos: [
+                { inferior: { valor: "0", incluido: false }, superior: null }
+            ]
         },
         "Concavidad hacia abajo: sin datos.",
         "Sin puntos de inflexión."
@@ -173,8 +186,20 @@ test("sen(x): concavidad recortada a una vuelta, con cabecera e indentada", () =
 
     assert.equal(arriba.sangria, true);
     assert.equal(arriba.texto, "Cóncava hacia arriba (⌣) en (π, 2 π).");
+    assert.deepEqual(arriba.tramos, [
+        {
+            inferior: { valor: "π", incluido: false },
+            superior: { valor: "2 π", incluido: false }
+        }
+    ]);
     assert.equal(abajo.sangria, true);
     assert.equal(abajo.texto, "Cóncava hacia abajo (⌢) en (0, π).");
+    assert.deepEqual(abajo.tramos, [
+        {
+            inferior: { valor: "0", incluido: false },
+            superior: { valor: "π", incluido: false }
+        }
+    ]);
 
     // Los puntos de inflexión quedan fuera de la sección.
     assert.equal(inflexiones.length, 2);

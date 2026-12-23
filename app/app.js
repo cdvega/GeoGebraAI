@@ -24,7 +24,10 @@ import {
 } from "./src/geogebra/agujeros.js";
 import {
     borrarResaltado,
-    resaltarPuntos
+    resaltarAsintotas,
+    resaltarAsintotasEnFamilia,
+    resaltarPuntos,
+    resaltarTramos
 } from "./src/geogebra/resaltado.js";
 import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
 import { lineasDeAsintotas } from "./src/presentacion/asintotas.js";
@@ -1645,10 +1648,11 @@ function quitarResaltado() {
 }
 
 /**
- * Al pulsar en una línea del panel con `puntos`: los señala en la gráfica; si
- * ya era la línea activa, quita el resaltado.
+ * Al pulsar en una línea del panel con `puntos`, `tramos` o `asintotas`: la
+ * señala en la gráfica (los puntos, el trazo más grueso de la curva o la
+ * asíntota destacada); si ya era la línea activa, quita el resaltado.
  */
-function alPulsarLinea(parrafo, puntos) {
+function alPulsarLinea(parrafo, linea) {
     if (!apiGeoGebra) {
         return;
     }
@@ -1658,10 +1662,23 @@ function alPulsarLinea(parrafo, puntos) {
         return;
     }
 
-    const resultado = resaltarPuntos(apiGeoGebra, puntos);
+    const tienePuntos = Array.isArray(linea.puntos) && linea.puntos.length > 0;
+    const tieneTramos = Array.isArray(linea.tramos) && linea.tramos.length > 0;
+
+    let resultado;
+
+    if (tienePuntos) {
+        resultado = resaltarPuntos(apiGeoGebra, linea.puntos);
+    } else if (tieneTramos) {
+        resultado = resaltarTramos(apiGeoGebra, linea.tramos);
+    } else if (Array.isArray(linea.asintotas) && linea.asintotas.length > 0) {
+        resultado = resaltarAsintotas(apiGeoGebra, linea.asintotas);
+    } else {
+        resultado = resaltarAsintotasEnFamilia(apiGeoGebra, linea.asintotasFamilia ?? "");
+    }
 
     if (resultado.advertencias.length > 0) {
-        console.warn("Advertencias al resaltar el punto:", resultado.advertencias);
+        console.warn("Advertencias al resaltar la línea:", resultado.advertencias);
     }
 
     if (resultado.etiquetas.length === 0) {
@@ -1677,6 +1694,22 @@ function alPulsarLinea(parrafo, puntos) {
     parrafo.classList.add("analysis-line--activa");
     parrafo.setAttribute("aria-pressed", "true");
     lineaResaltada = parrafo;
+}
+
+/**
+ * Indica si una línea del panel se puede señalar en la gráfica: lleva puntos
+ * (cortes con los ejes, extremos, puntos de inflexión), tramos (intervalos de
+ * monotonía o curvatura), asíntotas (los rótulos de las rectas dibujadas) o una
+ * familia de asíntotas verticales (`asintotasFamilia`).
+ */
+function tieneResaltado(linea) {
+    const puntos = Array.isArray(linea.puntos) ? linea.puntos : [];
+    const tramos = Array.isArray(linea.tramos) ? linea.tramos : [];
+    const asintotas = Array.isArray(linea.asintotas) ? linea.asintotas : [];
+    const familia = typeof linea.asintotasFamilia === "string"
+        && linea.asintotasFamilia !== "";
+
+    return puntos.length > 0 || tramos.length > 0 || asintotas.length > 0 || familia;
 }
 
 function mostrarAnalisis(lineas, titulo = null) {
@@ -1720,21 +1753,19 @@ function mostrarAnalisis(lineas, titulo = null) {
             parrafo.textContent = linea;
         }
 
-        // Línea con puntos señalables (cortes con los ejes y extremos): al
-        // pulsarla se marcan en la gráfica.
-        if (objeto && Array.isArray(linea.puntos) && linea.puntos.length > 0) {
-            const puntos = linea.puntos;
-
+        // Línea con puntos o tramos señalables (cortes con los ejes, extremos,
+        // inflexión, monotonía y curvatura): al pulsarla se marcan en la gráfica.
+        if (objeto && tieneResaltado(linea)) {
             parrafo.classList.add("analysis-line--clicable");
             parrafo.setAttribute("role", "button");
             parrafo.setAttribute("tabindex", "0");
             parrafo.setAttribute("aria-pressed", "false");
 
-            parrafo.addEventListener("click", () => alPulsarLinea(parrafo, puntos));
+            parrafo.addEventListener("click", () => alPulsarLinea(parrafo, linea));
             parrafo.addEventListener("keydown", evento => {
                 if (evento.key === "Enter" || evento.key === " ") {
                     evento.preventDefault();
-                    alPulsarLinea(parrafo, puntos);
+                    alPulsarLinea(parrafo, linea);
                 }
             });
         }

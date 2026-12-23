@@ -11,7 +11,7 @@
 
 import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
 import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
-import { conSangria } from "./lineas.js";
+import { conSangria, conTramos, tramosDeEstructura } from "./lineas.js";
 
 const CRECIENTE = Object.freeze({
     etiqueta: "Creciente",
@@ -43,10 +43,14 @@ function lineaDeLado(lado, config) {
         return `${config.etiqueta} en ${condiciones.join("  o  ")}.`;
     }
 
-    return {
-        latex: `\\text{${config.etiqueta} en } ${latexDeConjunto(estructura)}`,
-        texto: `${config.etiqueta} en ${formatearConjunto(condiciones)}.`
-    };
+    // La línea lleva sus tramos para poder resaltarlos en la gráfica.
+    return conTramos(
+        {
+            latex: `\\text{${config.etiqueta} en } ${latexDeConjunto(estructura)}`,
+            texto: `${config.etiqueta} en ${formatearConjunto(condiciones)}.`
+        },
+        tramosDeEstructura(estructura)
+    );
 }
 
 /**

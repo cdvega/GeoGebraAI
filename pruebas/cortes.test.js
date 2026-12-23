@@ -97,6 +97,40 @@ test("una función no definida en 0 no tiene corte con el eje y", () => {
     ]);
 });
 
+test("ln(x): f_1(0) = -∞ no es un corte con el eje y", () => {
+    const { informe } = informeDe("ln(x)", {
+        "Solve(f_1(x) = 0, x)": "{x = 1}",
+        "f_1(0)": "-∞"
+    });
+
+    assert.equal(informe.corteY, null);
+    assert.equal(informe.corteYEstado, "indeterminado");
+    assert.equal(informe.estado, "parcial");
+
+    const [cortesX, corteY] = lineasDeCortes(informe);
+
+    assert.deepEqual(cortesX, {
+        latex: "\\text{Corte con el eje x: } x = 1",
+        texto: "Corte con el eje x: x = 1.",
+        puntos: [{ x: "1", y: "0" }]
+    });
+    assert.equal(corteY, "Sin corte con el eje y (la función no está definida en x = 0).");
+});
+
+test("1/x^2: f_1(0) = ∞ tampoco es un corte con el eje y", () => {
+    const { informe } = informeDe("1/x^2", {
+        "Solve(f_1(x) = 0, x)": "{}",
+        "f_1(0)": "∞"
+    });
+
+    assert.equal(informe.corteY, null);
+    assert.equal(informe.corteYEstado, "indeterminado");
+    assert.deepEqual(lineasDeCortes(informe), [
+        "Sin cortes con el eje x.",
+        "Sin corte con el eje y (la función no está definida en x = 0)."
+    ]);
+});
+
 test("un CAS mudo deja los cortes indeterminados sin inventar valores", () => {
     const { informe } = informeDe("sqrt(x)", {});
 

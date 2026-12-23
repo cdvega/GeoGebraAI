@@ -12,7 +12,7 @@
 import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
 import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
 import { formatearValor } from "./extremos.js";
-import { conSangria } from "./lineas.js";
+import { conSangria, conTramos, tramosDeEstructura } from "./lineas.js";
 
 const ARRIBA = Object.freeze({
     etiqueta: "Cóncava hacia arriba",
@@ -48,11 +48,15 @@ function lineaDeLado(lado, config) {
     }
 
     // El signo va en modo matemático (`\smile` / `\frown`), fuera del
-    // `\text{}`, para que KaTeX lo dibuje con su propia fuente.
-    return {
-        latex: `\\text{${config.etiqueta} } (${config.latexSigno}) \\text{ en } ${latexDeConjunto(estructura)}`,
-        texto: `${config.etiqueta} (${config.signo}) en ${formatearConjunto(condiciones)}.`
-    };
+    // `\text{}`, para que KaTeX lo dibuje con su propia fuente. La línea lleva
+    // sus tramos para poder resaltarlos en la gráfica.
+    return conTramos(
+        {
+            latex: `\\text{${config.etiqueta} } (${config.latexSigno}) \\text{ en } ${latexDeConjunto(estructura)}`,
+            texto: `${config.etiqueta} (${config.signo}) en ${formatearConjunto(condiciones)}.`
+        },
+        tramosDeEstructura(estructura)
+    );
 }
 
 function formatearPunto(punto) {

@@ -8,6 +8,10 @@
  *     reales como conjunto de condiciones (`{x = -1, x = 1}`);
  *   · corte con el eje y  → `f_1(0)`, el valor de la función en x = 0.
  *
+ * Un `f_1(0)` que el CAS devuelve como infinito (`ln(x)` → `-∞`) o como `?`
+ * significa que la función no está definida en x = 0: no hay corte con el eje
+ * y, y un infinito no se toma como valor.
+ *
  * Una respuesta que no se entiende o que el CAS no calcula se presenta como
  * «sin datos» o «indeterminado»; nunca se inventa un valor.
  */
@@ -16,9 +20,21 @@ import { VARIABLE } from "../matematicas/index.js";
 import { consultarCAS } from "../geogebra/cas.js";
 import { normalizarConjunto } from "./dominio.js";
 import { valorDeSolucion } from "./conjuntos.js";
+import { interpretarResultado } from "./limites.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;
+}
+
+/**
+ * Indica si el texto del CAS es un valor real de la función: no valen «?» ni
+ * un infinito (`ln(0)` devuelve `-∞`). Lo clasifica `limites.js`, que
+ * comparten fronteras, asíntotas y cortes.
+ */
+function esValorFinito(valor) {
+    const resultado = interpretarResultado(valor);
+
+    return resultado.tipo !== "indeterminado" && resultado.tipo !== "infinito";
 }
 
 /**
@@ -111,17 +127,18 @@ export function analizarCortes(api, modelo, { id = 1 } = {}) {
     // Corte con el eje y: valor de la función en x = 0.
     const respuestaY = consultarCAS(api, `${nombre}(0)`);
 
-    if (respuestaY.estado === "ok") {
-        informe.corteY = respuestaY.valor;
-    } else if (respuestaY.estado === "error" || respuestaY.estado === "no-disponible") {
+    if (respuestaY.estado === "error" || respuestaY.estado === "no-disponible") {
         informe.corteYEstado = respuestaY.estado;
         informe.advertencias.push({
             mensaje: respuestaY.mensaje
                 ?? "El CAS no ha calculado el corte con el eje y."
         });
+    } else if (respuestaY.estado === "ok" && esValorFinito(respuestaY.valor)) {
+        informe.corteY = respuestaY.valor;
     } else {
-        // «?» significa que la función no está definida en x = 0: no hay corte
-        // con el eje y. No es un fallo del análisis.
+        // «?» o un infinito (`ln(0)` → `-∞`) significan que la función no está
+        // definida en x = 0: no hay corte con el eje y. No es un fallo del
+        // análisis y un infinito no es un valor de la función.
         informe.corteYEstado = "indeterminado";
     }
 

@@ -4,8 +4,12 @@
  * El cálculo se delega en el CAS de GeoGebra. Este módulo decide qué
  * preguntar y cómo clasificar la respuesta:
  *
- *   · verticales  → `Asymptote(<expresión>)` para las funciones normales y
- *                   las exclusiones exactas del dominio para `tan(x)`;
+ *   · verticales  → `Asymptote(<expresión>)` para las funciones normales,
+ *                   las exclusiones exactas del dominio (`tan(x)`) y los ceros
+ *                   de los divisores (`Solve(<divisor> = 0, x)`), confirmando
+ *                   con `LimitBelow`/`LimitAbove` que f_1 tiende a infinito
+ *                   (un agujero como `x = 1` en `(x^2-1)/(x-1)`, o la familia
+ *                   de `1/tan(x)` en `1/2π + kπ`, no son verticales);
  *   · horizontales → `Limit(f_1, ±∞)`;
  *   · oblicuas     → `Limit(f_1 / x, ±∞)` y `Limit(f_1 - m·x, ±∞)`.
  *
@@ -21,9 +25,13 @@
  *     las exclusiones que ya resuelve el análisis del dominio.
  */
 
-import { consultarCAS } from "../geogebra/cas.js";
+import { VARIABLE } from "../matematicas/index.js";
+import { consultarCAS, simplificarTexto } from "../geogebra/cas.js";
+import { sustituirK, valorNumerico } from "../geogebra/expresiones.js";
 import { textoGeoGebra } from "../geogebra/textoGeoGebra.js";
 import { RADIANES } from "../geogebra/unidadAngular.js";
+import { dependeDeLaVariable } from "./condiciones.js";
+import { valorDeSolucion } from "./conjuntos.js";
 import { normalizarConjunto } from "./dominio.js";
 import {
     TOLERANCIA,
@@ -125,10 +133,150 @@ function verticalesDeAsymptote(api, modelo, unidadAngular, informe) {
         .filter(valor => valor !== null);
 }
 
-function verticalesDeExclusiones(informeDominio) {
-    return Array.isArray(informeDominio?.exclusiones)
+function esFamilia(valor) {
+    return String(valor ?? "").includes("k_");
+}
+
+function mismoValorCAS(api, a, b) {
+    const respuesta = consultarCAS(api, `Simplify((${a}) - (${b}))`);
+
+    return respuesta.estado === "ok" && respuesta.valor.trim() === "0";
+}
+
+/**
+ * Abscisa representativa de un valor (familia o punto): para una familia se
+ * toma `k = 0`, simplificado por el CAS si se puede (`(0) π` → `0`).
+ */
+function representante(api, valor) {
+    if (!esFamilia(valor)) {
+        return String(valor).trim();
+    }
+
+    const sustitucion = sustituirK(valor, "(0)");
+
+    return simplificarTexto(api, sustitucion) ?? sustitucion;
+}
+
+/**
+ * Decide si f_1 es un polo en el valor indicado (familia o punto) con los
+ * límites laterales del CAS:
+ *
+ *   · alguno infinito  → sí;
+ *   · los dos finitos  → no (agujero o salto);
+ *   · sin datos (`?`…) → sí por prudencia: no se quita lo que ya se anunciaba.
+ */
+function esPolo(api, nombre, valor) {
+    const x0 = representante(api, valor);
+    const abajo = consultarCAS(api, `LimitBelow(${nombre}, ${x0})`);
+    const arriba = consultarCAS(api, `LimitAbove(${nombre}, ${x0})`);
+
+    if (abajo.estado === "ok" && arriba.estado === "ok") {
+        const limiteAbajo = interpretarResultado(abajo.valor);
+        const limiteArriba = interpretarResultado(arriba.valor);
+
+        return limiteAbajo.tipo === "infinito" || limiteArriba.tipo === "infinito";
+    }
+
+    return true;
+}
+
+/**
+ * Exclusiones del dominio (coseno) que son de verdad asíntotas verticales.
+ *
+ * En `tan(x)` sus límites en `1 / 2 π` son infinitos y se conservan; en
+ * `1/tan(x)` son finitos (son agujeros) y se descartan.
+ */
+function verticalesDeExclusiones(api, nombre, informeDominio) {
+    const exclusiones = Array.isArray(informeDominio?.exclusiones)
         ? informeDominio.exclusiones
         : [];
+
+    return exclusiones.filter(valor => esPolo(api, nombre, valor));
+}
+
+/**
+ * Candidatas a verticales a partir de los ceros de los divisores de f_1: cada
+ * restricción «distinto de cero» se resuelve como ecuación
+ * (`Solve(<divisor> = 0, x)`) y solo se conservan los ceros donde f_1 tiende a
+ * infinito.
+ *
+ *   · `1/tan(x)` → `x = k π` (sus asíntotas verticales);
+ *   · `(x^2 - 1)/(x - 1)` → `x = 1`, con límites finitos (agujero): se descarta.
+ */
+function verticalesDeDivisores(api, nombre, modelo, unidadAngular) {
+    if (modelo.tipo !== "normal") {
+        return [];
+    }
+
+    const restricciones = Array.isArray(modelo.dominio?.restricciones)
+        ? modelo.dominio.restricciones
+        : [];
+
+    const valores = [];
+
+    restricciones.forEach(restriccion => {
+        if (!restriccion || restriccion.imposible
+            || restriccion.condicion !== "distinto-de-cero"
+            || !restriccion.subexpresion
+            || !dependeDeLaVariable(restriccion.subexpresion)) {
+            return;
+        }
+
+        const divisor = textoGeoGebra(restriccion.subexpresion, { unidadAngular });
+        const respuesta = consultarCAS(api, `Solve(${divisor} = 0, ${VARIABLE})`);
+
+        if (respuesta.estado !== "ok") {
+            return;
+        }
+
+        const conjunto = normalizarConjunto(respuesta.valor);
+
+        if (conjunto === null) {
+            return;
+        }
+
+        conjunto
+            .map(valorDeSolucion)
+            .filter(valor => valor !== "")
+            .filter(valor => esPolo(api, nombre, valor))
+            .forEach(valor => valores.push(valor));
+    });
+
+    return valores;
+}
+
+/**
+ * Quita una vertical suelta (`x = 0`) cuando ya la cubre una familia
+ * (`x = k π`): el entero `k` se propone con el valor numérico y se confirma
+ * con el CAS (`Simplify((miembro) - (suelta)) = 0`).
+ */
+function quitarSueltasDeFamilias(api, informe) {
+    const familias = informe.verticales
+        .map(vertical => vertical.valor)
+        .filter(esFamilia);
+
+    if (familias.length === 0) {
+        return;
+    }
+
+    const esMiembro = valor => familias.some(familia => {
+        const base = valorNumerico(sustituirK(familia, "(0)"));
+        const siguiente = valorNumerico(sustituirK(familia, "(1)"));
+        const x = valorNumerico(valor);
+
+        if (base === null || siguiente === null || x === null
+            || siguiente === base) {
+            return false;
+        }
+
+        const k = Math.round((x - base) / (siguiente - base));
+
+        return mismoValorCAS(api, sustituirK(familia, `(${k})`), valor);
+    });
+
+    informe.verticales = informe.verticales.filter(
+        vertical => esFamilia(vertical.valor) || !esMiembro(vertical.valor)
+    );
 }
 
 function agregarVerticales(informe, valores) {
@@ -310,7 +458,15 @@ export function analizarAsintotas(api, modelo, {
         informe,
         verticalesDeAsymptote(api, modelo, unidadAngular, informe)
     );
-    agregarVerticales(informe, verticalesDeExclusiones(informeDominio));
+    agregarVerticales(
+        informe,
+        verticalesDeExclusiones(api, nombre, informeDominio)
+    );
+    agregarVerticales(
+        informe,
+        verticalesDeDivisores(api, nombre, modelo, unidadAngular)
+    );
+    quitarSueltasDeFamilias(api, informe);
 
     ["∞", "-∞"].forEach(lado => {
         if (!ladoEnDominio(informeDominio, lado)) {

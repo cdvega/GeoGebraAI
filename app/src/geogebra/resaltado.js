@@ -1,5 +1,5 @@
 /**
- * Resaltado de puntos del análisis en la vista gráfica.
+ * Resaltado de puntos, tramos y asíntotas del análisis en la vista gráfica.
  *
  * Al pulsar en el panel la descripción de un punto (cortes con los ejes,
  * extremos o puntos de inflexión), ese punto se señala en la gráfica: un punto
@@ -12,13 +12,26 @@
  * los valores que caen dentro (mismo criterio que los agujeros en familia) y
  * cada punto se dibuja con su abscisa simplificada por el CAS.
  *
- * Solo hay un resaltado a la vez: antes de dibujar se eliminan los marcadores
- * de la pasada anterior. Lo que no se puede traducir («?», infinito…) no se
- * dibuja: nunca se inventa una coordenada.
+ * Un **tramo** (un intervalo de monotonía o curvatura) se señala con un trazo
+ * más grueso de la curva; lo dibuja `geogebra/tramos.js` y se invoca desde
+ * `resaltarTramos`.
+ *
+ * Una **asíntota** se destaca al pulsar su línea del panel: la recta ya
+ * dibujada se hace más gruesa y con un granate más vivo (`geogebra/asintotas.js`,
+ * `destacarAsintotas`), y se restaura al quitar el resaltado.
+ *
+ * Solo hay un resaltado a la vez (puntos, tramos o asíntotas): antes de dibujar
+ * se eliminan los marcadores de la pasada anterior. Lo que no se puede traducir
+ * («?», infinito…) no se dibuja: nunca se inventa una coordenada.
  */
 
+import {
+    destacarAsintotas,
+    destacarFamiliaDeAsintotas,
+    quitarDestacadoDeAsintotas
+} from "./asintotas.js";
 import { latexDeValorCAS } from "../presentacion/latexConjunto.js";
-import { consultarCAS } from "./cas.js";
+import { consultarCAS, simplificarTexto } from "./cas.js";
 import {
     colorear,
     ejecutar,
@@ -27,6 +40,7 @@ import {
 } from "./comandos.js";
 import { expresionDe, sustituirK, valorNumerico } from "./expresiones.js";
 import { colorFuncion } from "./leyenda.js";
+import { borrarTramos, dibujarTramos } from "./tramos.js";
 import { ventanaVisible } from "./ventana.js";
 
 const ESTILO_RELLENO = 0;
@@ -93,13 +107,7 @@ function rangoDeFamilia(api, textoX, advertencias) {
 
 /** Texto del CAS simplificado si se puede, para que el rótulo salga limpio (`π`, no `1 π`). */
 function textoSimplificado(api, texto) {
-    const respuesta = consultarCAS(api, `Simplify(${texto})`);
-
-    if (respuesta.estado === "ok" && respuesta.valor.trim() !== "") {
-        return respuesta.valor.trim();
-    }
-
-    return texto;
+    return simplificarTexto(api, texto) ?? texto;
 }
 
 function aplicarComando(api, comando, etiqueta, advertencias) {
@@ -191,13 +199,17 @@ function crearTexto(api, etiquetaPunto, latex, color, advertencias) {
 }
 
 /**
- * Elimina el resaltado anterior. Si la construcción se ha limpiado, los
- * nombres ya no existen y no se intenta borrarlos.
+ * Elimina el resaltado anterior, sea de puntos, de tramos o de asíntotas. Si la
+ * construcción se ha limpiado, los nombres ya no existen y no se intenta
+ * borrarlos.
  */
 export function borrarResaltado(api) {
     const nombres = nombresDibujados;
 
     nombresDibujados = [];
+
+    borrarTramos(api);
+    quitarDestacadoDeAsintotas(api);
 
     if (!api || nombres.length === 0) {
         return;
@@ -344,4 +356,40 @@ export function resaltarPuntos(api, puntos = []) {
     });
 
     return { etiquetas: [...nombresDibujados], advertencias };
+}
+
+/**
+ * Señala en la gráfica los tramos indicados (`{ inferior, superior }` con las
+ * cotas del CAS `{ valor, incluido }` o null, tal como los prepara
+ * `presentacion/lineas.js`): un trazo más grueso de la curva por tramo.
+ * Sustituye el resaltado anterior (de puntos o de tramos) y devuelve
+ * `{ etiquetas, advertencias }`.
+ */
+export function resaltarTramos(api, tramos = []) {
+    borrarResaltado(api);
+
+    return dibujarTramos(api, tramos);
+}
+
+/**
+ * Destaca en la gráfica las asíntotas indicadas por sus rótulos (los que lleva
+ * la línea del panel: `x = 0`, `y = 4`, `y = x`…), haciéndolas más visibles.
+ * Sustituye el resaltado anterior (de puntos, tramos o asíntotas) y devuelve
+ * `{ etiquetas, advertencias }`.
+ */
+export function resaltarAsintotas(api, rotulos = []) {
+    borrarResaltado(api);
+
+    return destacarAsintotas(api, rotulos);
+}
+
+/**
+ * Destaca las asíntotas verticales dibujadas de una familia (`1 / 2 π + k π`):
+ * las que caen en la ventana visible al analizar. Sustituye el resaltado
+ * anterior y devuelve `{ etiquetas, advertencias }`.
+ */
+export function resaltarAsintotasEnFamilia(api, familia = "") {
+    borrarResaltado(api);
+
+    return destacarFamiliaDeAsintotas(api, familia);
 }

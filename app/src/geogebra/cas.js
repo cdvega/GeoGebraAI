@@ -60,6 +60,22 @@ export function consultarCAS(api, entrada) {
     return { estado: "ok", valor: texto };
 }
 
+/**
+ * Pide al CAS que simplifique una expresión (`Simplify`) y devuelve el texto
+ * simplificado, o null si el CAS no responde o no lo calcula.
+ */
+export function simplificarTexto(api, texto) {
+    const respuesta = consultarCAS(api, `Simplify(${texto})`);
+
+    if (respuesta.estado !== "ok") {
+        return null;
+    }
+
+    const valor = String(respuesta.valor ?? "").trim();
+
+    return valor === "" || valor === "?" ? null : valor;
+}
+
 async function encenderCAS(api, { intentos = 50, espera = 100 } = {}) {
     if (!tieneCAS(api)) {
         return false;

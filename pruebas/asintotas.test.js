@@ -6,13 +6,22 @@ import {
     analizarAsintotas,
     ladoEnDominio
 } from "../app/src/analisis/asintotas.js";
-import { lineasDeAsintotas } from "../app/src/presentacion/asintotas.js";
+import {
+    formatearValor,
+    lineasDeAsintotas
+} from "../app/src/presentacion/asintotas.js";
 import { latexDeValorCAS } from "../app/src/presentacion/latexConjunto.js";
 
 function modelo(texto) {
+    const expresion = analizarExpresion(texto);
+
     return {
         tipo: "normal",
-        expresion: analizarExpresion(texto)
+        expresion,
+        dominio: {
+            tipo: "restringido",
+            restricciones: expresion.restricciones
+        }
     };
 }
 
@@ -53,7 +62,9 @@ test("1/x: vertical x = 0 y horizontal y = 0", () => {
     assert.deepEqual(informe.oblicuas, []);
     assert.deepEqual(informe.advertencias, []);
     assert.equal(api.consultas[0], "Asymptote(1 / x)");
-    assert.equal(api.consultas.length, 5);
+    // Además de las asíntotas, se pregunta por el cero del divisor.
+    assert.ok(api.consultas.includes("Solve(x = 0, x)"));
+    assert.equal(api.consultas.length, 6);
 });
 
 test("(x^2 + 1)/x: vertical x = 0 y oblicua y = x", () => {
@@ -171,6 +182,69 @@ test("para tan(x) usa las exclusiones exactas del dominio", () => {
     assert.deepEqual(informe.advertencias, []);
 });
 
+test("1/tan(x): verticales en kπ (no en los agujeros)", () => {
+    const { api, informe } = informeDe("1/tan(x)", {
+        "Asymptote(1 / tan(x))": "{x = 0}",
+        "Solve(tan(x) = 0, x)": "{x = k_{1} π}",
+        "Simplify((0) π)": "0",
+        "Simplify(((0) π) - (0))": "0",
+        "LimitBelow(f_1, 0)": "-∞",
+        "LimitAbove(f_1, 0)": "∞",
+        "Simplify(1 / 2 π + (0) π)": "1 / 2 π",
+        "LimitBelow(f_1, 1 / 2 π)": "0",
+        "LimitAbove(f_1, 1 / 2 π)": "0"
+    }, {
+        informeDominio: {
+            condiciones: ["π / 2 > x", "x > π / 2"],
+            exclusiones: ["1 / 2 π + k_{1} π"],
+            condicionesExcluidas: ["cos(x) = 0"]
+        }
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.verticales, [{ valor: "k_{1} π" }]);
+    assert.deepEqual(informe.advertencias, []);
+    assert.ok(api.consultas.includes("Solve(tan(x) = 0, x)"));
+    // La exclusión (agujero) se comprueba con los límites laterales.
+    assert.ok(api.consultas.includes("LimitBelow(f_1, 1 / 2 π)"));
+
+    assert.deepEqual(lineasDeAsintotas(informe), [{
+        latex: "\\text{Asíntota vertical: } x = k\\,\\pi, k \\in \\mathbb{Z}",
+        texto: "Asíntota vertical: x = k_{1} π.",
+        asintotasFamilia: "k_{1} π"
+    }]);
+});
+
+test("tan(x): la familia de exclusiones se confirma con los límites laterales", () => {
+    const { api, informe } = informeDe("tan(x)", {
+        "Asymptote(tan(x))": "{}",
+        "Simplify(1 / 2 π + (0) π)": "1 / 2 π",
+        "LimitBelow(f_1, 1 / 2 π)": "∞",
+        "LimitAbove(f_1, 1 / 2 π)": "-∞"
+    }, {
+        informeDominio: { exclusiones: ["1 / 2 π + k_{1} π"] }
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.deepEqual(informe.verticales, [{ valor: "1 / 2 π + k_{1} π" }]);
+    assert.deepEqual(informe.advertencias, []);
+    assert.ok(api.consultas.includes("LimitBelow(f_1, 1 / 2 π)"));
+});
+
+test("(x^2 - 1)/(x - 1): el cero del divisor con límites finitos no es vertical", () => {
+    const { api, informe } = informeDe("(x^2-1)/(x-1)", {
+        "Asymptote((x ^ 2 - 1) / (x - 1))": "{}",
+        "Solve(x - 1 = 0, x)": "{x = 1}",
+        "LimitBelow(f_1, 1)": "2",
+        "LimitAbove(f_1, 1)": "2"
+    });
+
+    assert.deepEqual(informe.verticales, []);
+    assert.equal(informe.estado, "sin-asintotas");
+    assert.deepEqual(informe.advertencias, []);
+    assert.ok(api.consultas.includes("Solve(x - 1 = 0, x)"));
+});
+
 test("no duplica una vertical que ya viene del dominio", () => {
     const { informe } = informeDe("1/x", {
         "Asymptote(1 / x)": "{y = 0, x = 0}",
@@ -260,9 +334,9 @@ test("presenta verticales, horizontales y oblicuas", () => {
     });
 
     assert.deepEqual(lineas, [
-        "Asíntota vertical: x = 0.",
-        "Asíntota horizontal: y = 0.",
-        "Asíntota oblicua: y = x."
+        { texto: "Asíntota vertical: x = 0.", asintotas: ["x = 0"] },
+        { texto: "Asíntota horizontal: y = 0.", asintotas: ["y = 0"] },
+        { texto: "Asíntota oblicua: y = x.", asintotas: ["y = x"] }
     ]);
 });
 
@@ -279,9 +353,11 @@ test("presenta las horizontales de atan sin redondear", () => {
     });
 
     assert.equal(
-        lineas[0],
+        lineas[0].texto,
         "Asíntotas horizontales: y = π/2 (x → +∞); y = −π/2 (x → −∞)."
     );
+    // Rótulos de las dos rectas dibujadas: al pulsar la línea se destacan.
+    assert.deepEqual(lineas[0].asintotas, ["y = π/2", "y = −π/2"]);
 });
 
 test("presenta una oblicua con ordenada distinta de cero", () => {
@@ -293,7 +369,21 @@ test("presenta una oblicua con ordenada distinta de cero", () => {
         advertencias: []
     });
 
-    assert.deepEqual(lineas, ["Asíntota oblicua: y = 2x − 1 (x → +∞)."]);
+    assert.deepEqual(lineas, [
+        {
+            texto: "Asíntota oblicua: y = 2x − 1 (x → +∞).",
+            asintotas: ["y = 2x − 1"]
+        }
+    ]);
+});
+
+test("las fracciones de π se escriben con π en el numerador", () => {
+    assert.equal(formatearValor("1 / 2 π"), "π/2");
+    assert.equal(formatearValor("-1 / 2 π"), "−π/2");
+    assert.equal(formatearValor("3 / 2 π"), "3π/2");
+    assert.equal(formatearValor("-3 / 2 π"), "−3π/2");
+    assert.equal(formatearValor("π / 4"), "π / 4");
+    assert.equal(formatearValor("2"), "2");
 });
 
 test("presenta las verticales exactas de tan y el aviso", () => {
@@ -309,6 +399,10 @@ test("presenta las verticales exactas de tan y el aviso", () => {
         lineas[0].texto,
         "Asíntota vertical: x = k_{1} π + 1/2 π."
     );
+    // La familia infinita no se dibuja entera: la línea no lleva rótulos
+    // sueltos, sino el texto de la familia para destacar sus verticales.
+    assert.equal(lineas[0].asintotas, undefined);
+    assert.equal(lineas[0].asintotasFamilia, "k_{1} π + 1/2 π");
     assert.match(
         lineas[0].latex,
         /\\text\{Asíntota vertical: \} x = k\\,\\pi \+ \\frac\{1\}\{2\}\\,\\pi, k \\in \\mathbb\{Z\}/

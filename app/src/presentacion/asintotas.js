@@ -4,16 +4,29 @@
  * Solo formatea el informe de `analisis/asintotas.js`: no calcula límites ni
  * decide propiedades. Los valores exactos del CAS se muestran tal cual
  * (`1 / 2 π` se escribe `π/2`); nunca se redondean.
+ *
+ * Las líneas de asíntotas finitas llevan `asintotas` con los rótulos de las
+ * rectas dibujadas (los mismos que usa `geogebra/asintotas.js` como rótulo):
+ * al pulsarlas se destacan en la gráfica. Las familias verticales llevan
+ * `asintotasFamilia` (el texto del CAS) y la familia se dibuja solo dentro de
+ * la ventana visible: al pulsar su línea se destacan las verticales dibujadas.
  */
 
 import { latexDeValorCAS } from "./latexConjunto.js";
 
+/**
+ * Fracción exacta de π con numerador y denominador enteros:
+ * `1 / 2 π` → `π/2`, `-1 / 2 π` → `−π/2`, `3 / 2 π` → `3π/2`.
+ */
 export function formatearValor(valor) {
     const limpio = String(valor ?? "").trim().replace(/−/g, "-");
-    const piMedio = /^(-?)1\s*\/\s*2\s*π$/.exec(limpio);
+    const fraccion = /^(-?)(\d+)\s*\/\s*(\d+)\s*π$/.exec(limpio);
 
-    if (piMedio) {
-        return `${piMedio[1] ? "−" : ""}π/2`;
+    if (fraccion) {
+        const signo = fraccion[1] ? "−" : "";
+        const numerador = fraccion[2] === "1" ? "" : fraccion[2];
+
+        return `${signo}${numerador}π/${fraccion[3]}`;
     }
 
     return limpio.replace(/-/g, "−");
@@ -78,17 +91,22 @@ export function etiquetaOblicua(oblicua) {
  * siendo texto plano.
  */
 function lineaVertical(vertical) {
-    const texto = `Asíntota vertical: ${etiquetaVertical(vertical.valor)}.`;
+    const rotulo = etiquetaVertical(vertical.valor);
+    const texto = `Asíntota vertical: ${rotulo}.`;
 
     if (!String(vertical.valor).includes("k_")) {
-        return texto;
+        // Recta finita dibujada: la línea del panel la puede destacar.
+        return { texto, asintotas: [rotulo] };
     }
 
+    // Familia infinita: no se dibuja entera, pero sus verticales de la ventana
+    // visible sí; la línea las destaca al pulsarla.
     return {
         latex: `\\text{Asíntota vertical: } x = ${latexDeValorCAS(vertical.valor, {
             conParametros: true
         })}`,
-        texto
+        texto,
+        asintotasFamilia: vertical.valor
     };
 }
 
@@ -101,19 +119,29 @@ function lineasHorizontales(horizontales) {
         return [];
     }
 
+    // Rótulos de las rectas dibujadas, sin repetir (la misma recta puede
+    // aparecer en los dos lados del infinito).
+    const rotulos = [...new Set(
+        horizontales.map(horizontal => etiquetaHorizontal(horizontal.valor))
+    )];
+
     if (horizontales.length === 1) {
         const [horizontal] = horizontales;
 
-        return [
-            `Asíntota horizontal: ${etiquetaHorizontal(horizontal.valor)}${ladoDe(horizontal)}.`
-        ];
+        return [{
+            texto: `Asíntota horizontal: ${etiquetaHorizontal(horizontal.valor)}${ladoDe(horizontal)}.`,
+            asintotas: rotulos
+        }];
     }
 
     const partes = horizontales.map(
         horizontal => `${etiquetaHorizontal(horizontal.valor)} (${formatearLado(horizontal.lado)})`
     );
 
-    return [`Asíntotas horizontales: ${partes.join("; ")}.`];
+    return [{
+        texto: `Asíntotas horizontales: ${partes.join("; ")}.`,
+        asintotas: rotulos
+    }];
 }
 
 function lineasOblicuas(oblicuas) {
@@ -121,19 +149,25 @@ function lineasOblicuas(oblicuas) {
         return [];
     }
 
+    const rotulos = [...new Set(oblicuas.map(oblicua => etiquetaOblicua(oblicua)))];
+
     if (oblicuas.length === 1) {
         const [oblicua] = oblicuas;
 
-        return [
-            `Asíntota oblicua: ${etiquetaOblicua(oblicua)}${ladoDe(oblicua)}.`
-        ];
+        return [{
+            texto: `Asíntota oblicua: ${etiquetaOblicua(oblicua)}${ladoDe(oblicua)}.`,
+            asintotas: rotulos
+        }];
     }
 
     const partes = oblicuas.map(
         oblicua => `${etiquetaOblicua(oblicua)} (${formatearLado(oblicua.lado)})`
     );
 
-    return [`Asíntotas oblicuas: ${partes.join("; ")}.`];
+    return [{
+        texto: `Asíntotas oblicuas: ${partes.join("; ")}.`,
+        asintotas: rotulos
+    }];
 }
 
 /**

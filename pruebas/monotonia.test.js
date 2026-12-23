@@ -47,6 +47,18 @@ test("x^3/3 - x: crece a los lados y decrece en el centro", () => {
 
     assert.equal(typeof decrece, "object");
     assert.equal(decrece.texto, "Decreciente en (-1, 1).");
+
+    // Los tramos acompañan a la línea para poder resaltarlos en la gráfica.
+    assert.deepEqual(crece.tramos, [
+        { inferior: null, superior: { valor: "-1", incluido: false } },
+        { inferior: { valor: "1", incluido: false }, superior: null }
+    ]);
+    assert.deepEqual(decrece.tramos, [
+        {
+            inferior: { valor: "-1", incluido: false },
+            superior: { valor: "1", incluido: false }
+        }
+    ]);
 });
 
 test("e^x: la tautología {x = x} del CAS es toda la recta", () => {
@@ -63,7 +75,9 @@ test("e^x: la tautología {x = x} del CAS es toda la recta", () => {
 
     assert.deepEqual(crece, {
         latex: "\\text{Creciente en } \\mathbb{R}",
-        texto: "Creciente en ℝ."
+        texto: "Creciente en ℝ.",
+        // Toda la recta: un tramo sin cotas que se resalta con trazo grueso.
+        tramos: [{ inferior: null, superior: null }]
     });
     assert.equal(decrece, "Sin intervalos de decrecimiento.");
 });
@@ -93,7 +107,10 @@ test("un lado indeterminado no vacía el otro", () => {
     assert.deepEqual(lineasDeMonotonia(informe), [
         {
             latex: "\\text{Creciente en } \\left(0, \\infty\\right)",
-            texto: "Creciente en (0, +∞)."
+            texto: "Creciente en (0, +∞).",
+            tramos: [
+                { inferior: { valor: "0", incluido: false }, superior: null }
+            ]
         },
         "Decrecimiento: sin datos."
     ]);
@@ -149,6 +166,16 @@ test("sen(x): monotonía recortada a una vuelta, con cabecera", () => {
     });
     assert.equal(crece.texto, "Creciente en (0, 1 / 2 π) ∪ (3 / 2 π, 2 π).");
     assert.equal(crece.sangria, true);
+    assert.deepEqual(crece.tramos, [
+        {
+            inferior: { valor: "0", incluido: false },
+            superior: { valor: "1 / 2 π", incluido: false }
+        },
+        {
+            inferior: { valor: "3 / 2 π", incluido: false },
+            superior: { valor: "2 π", incluido: false }
+        }
+    ]);
     assert.equal(decrece.texto, "Decreciente en (1 / 2 π, 3 / 2 π).");
     assert.equal(decrece.sangria, true);
 });
