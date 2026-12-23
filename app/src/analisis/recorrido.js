@@ -189,8 +189,30 @@ function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
         return { negInf: valor.signo < 0, posInf: valor.signo > 0 };
     }
 
+    if (valor.tipo === "simbolico") {
+        // Valor exacto no numérico (π/2, sqrt(2)…): en la vía no periódica se
+        // conserva como candidato y el orden lo decide el CAS (`Min`/`Max`) al
+        // construir la imagen. En las periódicas (aparcadas) no se usa.
+        if (periodo) {
+            informe.sinResolver.push(comando);
+            return undefined;
+        }
+
+        let alcanzado = false;
+
+        if (extremo !== null && extremo.incluido) {
+            const enPunto = consultarCAS(api, `${nombre}(${x})`);
+
+            if (enPunto.estado === "ok") {
+                alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor))
+                    || mismoValorCAS(api, respuesta.valor, enPunto.valor);
+            }
+        }
+
+        return { num: null, texto: respuesta.valor, alcanzado };
+    }
+
     if (valor.tipo !== "numero") {
-        // Valor simbólico (π/2…): no es ordenable con fiabilidad.
         informe.sinResolver.push(comando);
         return undefined;
     }
@@ -239,9 +261,8 @@ function imagenDeIntervalo(api, nombre, intervalo, extremos, informe) {
 
     extremos.forEach(extremo => {
         const xNum = aNumero(extremo.x);
-        const yNum = aNumero(extremo.y);
 
-        if (xNum === null || yNum === null) {
+        if (xNum === null) {
             informe.sinResolver.push(`extremo en x = ${extremo.x}`);
             return;
         }
@@ -250,64 +271,103 @@ function imagenDeIntervalo(api, nombre, intervalo, extremos, informe) {
             return;
         }
 
-        candidatos.push({ num: yNum, texto: extremo.y, alcanzado: true });
+        // La ordenada puede ser simbólica (sqrt(3)…): se conserva como
+        // candidato y el orden lo decide el CAS en `cotasDeCandidatos`.
+        candidatos.push({
+            num: aNumero(extremo.y),
+            texto: extremo.y,
+            alcanzado: true
+        });
     });
 
-    return intervaloImagenDeCandidatos(candidatos);
+    return intervaloImagenDeCandidatos(api, candidatos);
 }
 
 /**
  * A partir de los candidatos (límites en los extremos y valores de los
  * extremos interiores) calcula el ínfimo y el supremo de la imagen y si se
  * alcanzan. Devuelve { inferior, superior } o null si no se puede.
+ *
+ * Si todos los candidatos finitos son numéricos se ordenan en JavaScript (con
+ * tolerancia); si alguno es simbólico (`π/2`, `sqrt(3)`…), el mínimo y el
+ * máximo los da el CAS con `Min({…})` y `Max({…})` (`cotasDeCandidatos`).
  */
-function intervaloImagenDeCandidatos(candidatos) {
-    const inf = { num: null, texto: null, alcanzado: false, negInf: false };
-    const sup = { num: null, texto: null, alcanzado: false, posInf: false };
+function intervaloImagenDeCandidatos(api, candidatos) {
+    const finitos = [];
+    let negInf = false;
+    let posInf = false;
 
     candidatos.forEach(candidato => {
         if (candidato.negInf) {
-            inf.negInf = true;
+            negInf = true;
             return;
         }
 
         if (candidato.posInf) {
-            sup.posInf = true;
+            posInf = true;
             return;
         }
 
-        if (inf.num === null || candidato.num < inf.num) {
-            inf.num = candidato.num;
-            inf.texto = candidato.texto;
-            inf.alcanzado = candidato.alcanzado;
-        } else if (Math.abs(candidato.num - inf.num) <= TOLERANCIA) {
-            inf.alcanzado = inf.alcanzado || candidato.alcanzado;
-        }
-
-        if (sup.num === null || candidato.num > sup.num) {
-            sup.num = candidato.num;
-            sup.texto = candidato.texto;
-            sup.alcanzado = candidato.alcanzado;
-        } else if (Math.abs(candidato.num - sup.num) <= TOLERANCIA) {
-            sup.alcanzado = sup.alcanzado || candidato.alcanzado;
-        }
+        finitos.push(candidato);
     });
 
-    if (!inf.negInf && inf.num === null) {
+    let inferior = null;
+    let superior = null;
+
+    if (finitos.some(candidato => candidato.num === null)) {
+        const cotas = cotasDeCandidatos(api, finitos.map(candidato => candidato.texto));
+
+        if (cotas === null) {
+            return null;
+        }
+
+        inferior = {
+            valor: cotas.minimo,
+            incluido: finitos.some(candidato => candidato.alcanzado
+                && mismoValor(api, candidato.texto, cotas.minimo))
+        };
+        superior = {
+            valor: cotas.maximo,
+            incluido: finitos.some(candidato => candidato.alcanzado
+                && mismoValor(api, candidato.texto, cotas.maximo))
+        };
+    } else if (finitos.length > 0) {
+        const inf = { num: null, texto: null, alcanzado: false };
+        const sup = { num: null, texto: null, alcanzado: false };
+
+        finitos.forEach(candidato => {
+            if (inf.num === null || candidato.num < inf.num) {
+                inf.num = candidato.num;
+                inf.texto = candidato.texto;
+                inf.alcanzado = candidato.alcanzado;
+            } else if (Math.abs(candidato.num - inf.num) <= TOLERANCIA) {
+                inf.alcanzado = inf.alcanzado || candidato.alcanzado;
+            }
+
+            if (sup.num === null || candidato.num > sup.num) {
+                sup.num = candidato.num;
+                sup.texto = candidato.texto;
+                sup.alcanzado = candidato.alcanzado;
+            } else if (Math.abs(candidato.num - sup.num) <= TOLERANCIA) {
+                sup.alcanzado = sup.alcanzado || candidato.alcanzado;
+            }
+        });
+
+        inferior = { valor: inf.texto, incluido: inf.alcanzado, num: inf.num };
+        superior = { valor: sup.texto, incluido: sup.alcanzado, num: sup.num };
+    }
+
+    if (!negInf && inferior === null) {
         return null;
     }
 
-    if (!sup.posInf && sup.num === null) {
+    if (!posInf && superior === null) {
         return null;
     }
 
     return {
-        inferior: inf.negInf
-            ? null
-            : { valor: inf.texto, incluido: inf.alcanzado, num: inf.num },
-        superior: sup.posInf
-            ? null
-            : { valor: sup.texto, incluido: sup.alcanzado, num: sup.num }
+        inferior: negInf ? null : inferior,
+        superior: posInf ? null : superior
     };
 }
 
@@ -735,7 +795,7 @@ function imagenDeSubintervalo(api, nombre, intervalo, informe, periodo = null) {
         candidatos.push({ num: numero, texto: ordenada, alcanzado: true });
     });
 
-    return intervaloImagenDeCandidatos(candidatos);
+    return intervaloImagenDeCandidatos(api, candidatos);
 }
 
 /**
@@ -747,6 +807,16 @@ function mismoValorCAS(api, a, b) {
     const respuesta = consultarCAS(api, `Simplify((${a}) - (${b}))`);
 
     return respuesta.estado === "ok" && respuesta.valor.trim() === "0";
+}
+
+/**
+ * Indica si dos valores escritos por el CAS son el mismo número: primero por
+ * su forma normalizada (números con tolerancia) y, si no, con el CAS
+ * (`mismoValorCAS`).
+ */
+function mismoValor(api, a, b) {
+    return mismoResultado(interpretarResultado(a), interpretarResultado(b))
+        || mismoValorCAS(api, a, b);
 }
 
 /**
@@ -1079,6 +1149,18 @@ export function analizarRecorrido(api, modelo, {
         if (informe.limiteInfinitoIndeterminado) {
             informe.detalle = "periodica";
         }
+
+        return informe;
+    }
+
+    // Con cotas simbólicas (`π/2`…) la imagen solo se da si el dominio es un
+    // único intervalo: fusionar varios trozos exigiría comparar cotas exactas.
+    if (imagenes.length > 1 && imagenes.some(imagen => (
+        (imagen.inferior !== null && imagen.inferior.num === undefined)
+        || (imagen.superior !== null && imagen.superior.num === undefined)
+    ))) {
+        informe.estado = "indeterminado";
+        informe.sinResolver.push("cotas simbólicas con el dominio en varios trozos");
 
         return informe;
     }

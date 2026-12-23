@@ -17,12 +17,18 @@
 
 import { estructurarConjunto } from "../analisis/conjuntos.js";
 import { latexDeConjunto } from "./latexConjunto.js";
+import { contieneFamilias } from "./lineas.js";
 
-function lineaConjunto(latex, texto) {
-    return {
+function lineaConjunto(latex, texto, estructura = null) {
+    const linea = {
         latex: `\\text{Dominio: } ${latex}`,
         texto: `Dominio: ${texto}`
     };
+
+    // El dominio resuelto (sin familias) se puede resaltar sobre el eje X.
+    return estructura !== null && !contieneFamilias(estructura)
+        ? { ...linea, dominio: estructura }
+        : linea;
 }
 
 function lineasSinResolver(sinResolver) {
@@ -41,7 +47,7 @@ export function lineasDeDominio(informe) {
 
     switch (informe.estado) {
         case "sin-restricciones":
-            return [lineaConjunto("\\mathbb{R}", "ℝ")];
+            return [lineaConjunto("\\mathbb{R}", "ℝ", { tipo: "recta", exclusiones: [] })];
 
         case "vacio":
             return [
@@ -74,7 +80,8 @@ export function lineasDeDominio(informe) {
     if (estructura !== null) {
         lineas.push(lineaConjunto(
             latexDeConjunto(estructura),
-            informe.conjunto ?? "indeterminado"
+            informe.conjunto ?? "indeterminado",
+            estructura
         ));
     } else if (condiciones.length > 0) {
         // Sin notación de intervalos se muestran las condiciones del CAS.

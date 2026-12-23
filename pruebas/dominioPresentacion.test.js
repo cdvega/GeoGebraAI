@@ -23,7 +23,12 @@ test("sin restricciones: se muestra ℝ en LaTeX", () => {
     });
 
     assert.deepEqual(lineas, [
-        { latex: "\\text{Dominio: } \\mathbb{R}", texto: "Dominio: ℝ" }
+        {
+            latex: "\\text{Dominio: } \\mathbb{R}",
+            texto: "Dominio: ℝ",
+            // Toda la recta: el resaltado marca el eje X visible.
+            dominio: { tipo: "recta", exclusiones: [] }
+        }
     ]);
 });
 
@@ -81,6 +86,28 @@ test("dominio resuelto: intervalo en notación y en LaTeX (con la API falsa)", (
     assert.equal(lineas.length, 1);
     assert.equal(lineas[0].texto, "Dominio: [0, +∞)");
     assert.match(lineas[0].latex, /\\text\{Dominio: \} \\left\[0, \\infty\\right\)/);
+});
+
+test("el dominio resuelto lleva su estructura para resaltarlo; con familias no", () => {
+    const resuelto = lineasDeDominio({
+        estado: "resuelto",
+        condiciones: ["x > 0"],
+        exclusiones: [],
+        sinResolver: [],
+        conjunto: "(0, +∞)"
+    });
+
+    assert.equal(resuelto[0].dominio.tipo, "intervalos");
+
+    const familia = lineasDeDominio({
+        estado: "resuelto",
+        condiciones: [],
+        exclusiones: ["k_{1} π"],
+        sinResolver: [],
+        conjunto: "ℝ - {k_{1} π}"
+    });
+
+    assert.equal(familia[0].dominio, undefined);
 });
 
 test("dominio parcial conserva lo resuelto y avisa de lo pendiente", () => {

@@ -27,7 +27,9 @@ import {
     resaltarAgujero,
     resaltarAsintotas,
     resaltarAsintotasEnFamilia,
+    resaltarDominio,
     resaltarPuntos,
+    resaltarRecorrido,
     resaltarTramos
 } from "./src/geogebra/resaltado.js";
 import { lineasDeFronteras } from "./src/presentacion/fronteras.js";
@@ -1677,8 +1679,12 @@ function alPulsarLinea(parrafo, linea) {
     } else if (typeof linea.asintotasFamilia === "string"
         && linea.asintotasFamilia !== "") {
         resultado = resaltarAsintotasEnFamilia(apiGeoGebra, linea.asintotasFamilia);
-    } else {
+    } else if (typeof linea.agujero === "number") {
         resultado = resaltarAgujero(apiGeoGebra, linea.agujero);
+    } else if (esEstructura(linea.dominio)) {
+        resultado = resaltarDominio(apiGeoGebra, linea.dominio);
+    } else {
+        resultado = resaltarRecorrido(apiGeoGebra, linea.recorrido);
     }
 
     if (resultado.advertencias.length > 0) {
@@ -1701,11 +1707,19 @@ function alPulsarLinea(parrafo, linea) {
 }
 
 /**
+ * Indica si un campo es una estructura de conjunto (dominio o recorrido) que
+ * se puede resaltar sobre un eje.
+ */
+function esEstructura(estructura) {
+    return estructura !== null && typeof estructura === "object";
+}
+
+/**
  * Indica si una línea del panel se puede señalar en la gráfica: lleva puntos
  * (cortes con los ejes, extremos, puntos de inflexión), tramos (intervalos de
  * monotonía o curvatura), asíntotas (los rótulos de las rectas dibujadas), una
- * familia de asíntotas verticales (`asintotasFamilia`) o un agujero
- * (`agujero`: su índice en el informe).
+ * familia de asíntotas verticales (`asintotasFamilia`), un agujero (`agujero`:
+ * su índice en el informe) o una estructura de dominio o recorrido.
  */
 function tieneResaltado(linea) {
     const puntos = Array.isArray(linea.puntos) ? linea.puntos : [];
@@ -1715,7 +1729,8 @@ function tieneResaltado(linea) {
         && linea.asintotasFamilia !== "";
 
     return puntos.length > 0 || tramos.length > 0 || asintotas.length > 0
-        || familia || typeof linea.agujero === "number";
+        || familia || typeof linea.agujero === "number"
+        || esEstructura(linea.dominio) || esEstructura(linea.recorrido);
 }
 
 function mostrarAnalisis(lineas, titulo = null) {

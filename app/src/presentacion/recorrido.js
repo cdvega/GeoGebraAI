@@ -7,6 +7,7 @@
  */
 
 import { latexDeConjunto } from "./latexConjunto.js";
+import { contieneFamilias } from "./lineas.js";
 
 /**
  * Convierte el informe en líneas para el panel.
@@ -35,8 +36,13 @@ export function lineasDeRecorrido(informe) {
             : "Recorrido: indeterminado."];
     }
 
-    return [{
+    const linea = {
         latex: `\\text{Recorrido: } ${latexDeConjunto(informe.estructura)}`,
         texto: `Recorrido: ${informe.conjunto ?? "indeterminado"}`
-    }];
+    };
+
+    // El recorrido resuelto (sin familias) se puede resaltar sobre el eje Y.
+    return [contieneFamilias(informe.estructura)
+        ? linea
+        : { ...linea, recorrido: informe.estructura }];
 }

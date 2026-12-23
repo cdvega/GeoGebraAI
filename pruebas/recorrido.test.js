@@ -48,7 +48,8 @@ test("x^2: recorrido [0, +∞)", () => {
     assert.equal(informe.conjunto, "[0, +∞)");
     assert.deepEqual(lineasDeRecorrido(informe), [{
         latex: "\\text{Recorrido: } \\left[0, \\infty\\right)",
-        texto: "Recorrido: [0, +∞)"
+        texto: "Recorrido: [0, +∞)",
+        recorrido: informe.estructura
     }]);
 });
 
@@ -195,7 +196,8 @@ test("sen(x) con periodo 2π: recorrido [−1, 1]", () => {
     assert.equal(informe.conjunto, "[-1, 1]");
     assert.deepEqual(lineasDeRecorrido(informe), [{
         latex: "\\text{Recorrido: } \\left[-1, 1\\right]",
-        texto: "Recorrido: [-1, 1]"
+        texto: "Recorrido: [-1, 1]",
+        recorrido: informe.estructura
     }]);
 });
 
@@ -257,7 +259,8 @@ test("las cotas simbólicas se ordenan en el CAS y se escriben exactas", () => {
     assert.equal(informe.conjunto, "[-sqrt(3), sqrt(3)]");
     assert.deepEqual(lineasDeRecorrido(informe), [{
         latex: "\\text{Recorrido: } \\left[-\\sqrt{3}, \\sqrt{3}\\right]",
-        texto: "Recorrido: [-sqrt(3), sqrt(3)]"
+        texto: "Recorrido: [-sqrt(3), sqrt(3)]",
+        recorrido: informe.estructura
     }]);
 });
 
@@ -354,8 +357,25 @@ test("tan(x): recorrido ℝ (los dos trozos de la vuelta se unen)", () => {
     assert.equal(informe.conjunto, "ℝ");
     assert.deepEqual(lineasDeRecorrido(informe), [{
         latex: "\\text{Recorrido: } \\mathbb{R}",
-        texto: "Recorrido: ℝ"
+        texto: "Recorrido: ℝ",
+        recorrido: informe.estructura
     }]);
+});
+
+test("un recorrido con familias no lleva estructura para resaltar", () => {
+    const lineas = lineasDeRecorrido({
+        estado: "ok",
+        estructura: {
+            tipo: "recta",
+            intervalos: [],
+            puntos: [],
+            exclusiones: ["k_{1} π"]
+        },
+        conjunto: "ℝ - {k_{1} π}"
+    });
+
+    assert.equal(lineas[0].recorrido, undefined);
+    assert.equal(lineas[0].texto, "Recorrido: ℝ - {k_{1} π}");
 });
 
 test("tan(x)^2: recorrido [0, +∞)", () => {
@@ -585,3 +605,55 @@ test("1/tan(x) con el dominio que devuelve el CAS (x < π / 2 y x > π / 2)", ()
     assert.equal(informe.estado, "ok");
     assert.equal(informe.conjunto, "ℝ - {0}");
 });
+
+test("atan(x): recorrido (-π/2, π/2) con cotas simbólicas abiertas", () => {
+    const api = apiQueResponde({
+        "Limit(f_1, -∞)": "-1 / 2 π",
+        "Limit(f_1, ∞)": "1 / 2 π",
+        "Min({-1 / 2 π, 1 / 2 π})": "-1 / 2 π",
+        "Max({-1 / 2 π, 1 / 2 π})": "1 / 2 π"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("atan(x)"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "(-1 / 2 π, 1 / 2 π)");
+    assert.deepEqual(informe.estructura.intervalos, [{
+        punto: null,
+        inferior: { valor: "-1 / 2 π", incluido: false },
+        superior: { valor: "1 / 2 π", incluido: false }
+    }]);
+    assert.deepEqual(lineasDeRecorrido(informe), [{
+        latex: "\\text{Recorrido: } \\left(\\frac{-1}{2}\\,\\pi, \\frac{1}{2}\\,\\pi\\right)",
+        texto: "Recorrido: (-1 / 2 π, 1 / 2 π)",
+        recorrido: informe.estructura
+    }]);
+});
+
+test("asin(x): recorrido [-π/2, π/2] con los extremos alcanzados", () => {
+    const api = apiQueResponde({
+        "LimitAbove(f_1, -1)": "-1 / 2 π",
+        "LimitBelow(f_1, 1)": "1 / 2 π",
+        "f_1(-1)": "-1 / 2 π",
+        "f_1(1)": "1 / 2 π",
+        "Min({-1 / 2 π, 1 / 2 π})": "-1 / 2 π",
+        "Max({-1 / 2 π, 1 / 2 π})": "1 / 2 π"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("asin(x)"), {
+        informeDominio: dominio({ condiciones: ["-1 ≤ x ≤ 1"] }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[-1 / 2 π, 1 / 2 π]");
+    assert.deepEqual(informe.estructura.intervalos, [{
+        punto: null,
+        inferior: { valor: "-1 / 2 π", incluido: true },
+        superior: { valor: "1 / 2 π", incluido: true }
+    }]);
+});
+

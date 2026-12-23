@@ -22,7 +22,9 @@
  * `destacarAsintotas`), y se restaura al quitar el resaltado.
  *
  * Un **agujero** se destaca agrandando su marcador (fondo y círculo hueco) al
- * pulsar su línea del panel (`geogebra/agujeros.js`, `destacarAgujero`).
+ * pulsar su línea del panel (`geogebra/agujeros.js`, `destacarAgujero`). El
+ * **dominio** y el **recorrido** se resaltan con segmentos gruesos sobre los
+ * ejes X e Y (`geogebra/intervalos.js`).
  *
  * Solo hay un resaltado a la vez (puntos, tramos, asíntotas o agujeros): antes
  * de dibujar se eliminan los marcadores de la pasada anterior. Lo que no se
@@ -47,6 +49,7 @@ import {
     eliminar
 } from "./comandos.js";
 import { expresionDe, sustituirK, valorNumerico } from "./expresiones.js";
+import { borrarIntervalosDibujados, dibujarIntervalos } from "./intervalos.js";
 import { colorFuncion } from "./leyenda.js";
 import { borrarTramos, dibujarTramos } from "./tramos.js";
 import { ventanaVisible } from "./ventana.js";
@@ -219,6 +222,7 @@ export function borrarResaltado(api) {
     borrarTramos(api);
     quitarDestacadoDeAsintotas(api);
     quitarDestacadoDeAgujeros(api);
+    borrarIntervalosDibujados(api);
 
     if (!api || nombres.length === 0) {
         return;
@@ -413,4 +417,26 @@ export function resaltarAgujero(api, indice) {
     borrarResaltado(api);
 
     return destacarAgujero(api, indice);
+}
+
+/**
+ * Resalta el **dominio** de la estructura indicada con segmentos gruesos sobre
+ * el eje X (recortados a la ventana visible). Sustituye el resaltado anterior
+ * y devuelve `{ etiquetas, advertencias }`.
+ */
+export function resaltarDominio(api, estructura) {
+    borrarResaltado(api);
+
+    return dibujarIntervalos(api, estructura, { eje: "x" });
+}
+
+/**
+ * Resalta el **recorrido** de la estructura indicada con segmentos gruesos
+ * sobre el eje Y. Sustituye el resaltado anterior y devuelve
+ * `{ etiquetas, advertencias }`.
+ */
+export function resaltarRecorrido(api, estructura) {
+    borrarResaltado(api);
+
+    return dibujarIntervalos(api, estructura, { eje: "y" });
 }
