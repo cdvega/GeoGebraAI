@@ -304,3 +304,32 @@ test("ln(x): la concavidad se recorta al dominio", () => {
     assert.equal(arriba, "Sin intervalos de concavidad hacia arriba.");
     assert.equal(abajo.texto, "Cóncava hacia abajo (⌢) en (0, +∞).");
 });
+
+test("una recta con el CAS mudo en las inecuaciones se reconoce por f'' = 0", () => {
+    // El applet puede responder `?` a `Solve(0 > 0, x)` y a `InflectionPoint`.
+    const api = apiQueResponde({
+        "Simplify(f_1''(x))": "0"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("2x + 1"));
+
+    assert.equal(informe.estado, "sin-curvatura");
+    assert.deepEqual(informe.inflexion.puntos, []);
+    assert.deepEqual(lineasDeCurvatura(informe), [
+        "Sin intervalos de concavidad ni puntos de inflexión."
+    ]);
+});
+
+test("la tautología x = x de f'' = 0 no inventa puntos de inflexión", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{}",
+        "Solve(f_1''(x) < 0, x)": "{}",
+        "InflectionPoint(f_1)": "{}",
+        "Solve(f_1''(x) = 0, x)": "{x = x}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("2x + 1"));
+
+    assert.equal(informe.estado, "sin-curvatura");
+    assert.deepEqual(informe.inflexion.puntos, []);
+});

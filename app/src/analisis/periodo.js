@@ -47,6 +47,11 @@ function periodoValido(texto) {
         return false;
     }
 
+    // La propia variable del periodo no es un periodo (tautología `w = w`).
+    if (limpio === "w" || limpio === "T") {
+        return false;
+    }
+
     // Un periodo es positivo.
     if (/^-/.test(limpio) || /^−/.test(limpio)) {
         return false;
@@ -247,6 +252,15 @@ export function analizarPeriodo(api, modelo, { id = 1, unidadAngular = RADIANES 
 
     if (!tieneCAS(api)) {
         informe.estado = "no-disponible";
+        return informe;
+    }
+
+    // Una función constante (sin x) no tiene periodo: cualquier w cumple
+    // `f(x + w) = f(x)` y el CAS devuelve la tautología `w = w`.
+    if (modelo.tipo === "normal"
+        && modelo.expresion?.ast
+        && !simbolosDeAST(modelo.expresion.ast).includes(VARIABLE)) {
+        informe.estado = "no-periodica";
         return informe;
     }
 

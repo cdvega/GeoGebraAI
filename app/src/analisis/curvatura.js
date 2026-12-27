@@ -53,6 +53,17 @@ function resolverLado(api, nombre, operador) {
     return { estado: "ok", condiciones: conjunto };
 }
 
+/**
+ * Indica si la segunda derivada es idénticamente nula (rectas y constantes):
+ * en ese caso no hay concavidad ni puntos de inflexión y el CAS puede dejar
+ * `Solve(0 > 0, x)` en `?`.
+ */
+function segundaDerivadaNula(api, nombre) {
+    const respuesta = consultarCAS(api, `Simplify(${nombre}''(x))`);
+
+    return respuesta.estado === "ok" && respuesta.valor.trim() === "0";
+}
+
 function resolverInflexion(api, nombre) {
     const respuesta = consultarCAS(api, `InflectionPoint(${nombre})`);
 
@@ -149,7 +160,9 @@ function agregarPuntosFamiliares(api, nombre, informe) {
 
         const valorX = valorDeSolucion(condicion);
 
-        if (valorX === "" || aNumero(valorX) !== null) {
+        // Un cero numérico de f'' puede no ser punto de inflexión (`x^4`) y una
+        // tautología (`x = x`, de `0 = 0` en rectas y constantes) no lo es.
+        if (valorX === "" || aNumero(valorX) !== null || /\bx\b/.test(valorX)) {
             return;
         }
 
@@ -235,6 +248,17 @@ export function analizarCurvatura(api, modelo, {
             informe.abajo.condiciones,
             informeDominio
         );
+    }
+
+    // Rectas y constantes: con `f'' ≡ 0` el CAS puede dejar las inecuaciones en
+    // `?` (`Solve(0 > 0, x)`); se reconoce con `Simplify(f_1''(x)) = 0`.
+    const indeterminadas = [informe.arriba, informe.abajo, informe.inflexion]
+        .filter(parte => parte.estado === "indeterminado");
+
+    if (indeterminadas.length > 0 && segundaDerivadaNula(api, nombre)) {
+        indeterminadas.forEach(parte => {
+            parte.estado = "ok";
+        });
     }
 
     // `InflectionPoint` no resuelve las funciones no polinómicas: si no devuelve

@@ -128,3 +128,34 @@ test("descarta una familia que no es periodo (w = 2kπ + π) y toma 2π", () => 
     assert.equal(informe.estado, "ok");
     assert.equal(informe.periodo, "2 π");
 });
+
+test("una función constante no tiene periodo y no se consulta al CAS", () => {
+    const consultas = [];
+    const api = {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+            return "?";
+        }
+    };
+
+    const informe = analizarPeriodo(api, crearFuncionNormal("2"));
+
+    assert.equal(informe.estado, "no-periodica");
+    assert.equal(informe.periodo, null);
+    assert.deepEqual(consultas, []);
+    assert.deepEqual(lineasDePeriodo(informe), []);
+});
+
+test("la tautología w = w no se acepta como periodo", () => {
+    const api = apiQueResponde({
+        "Solve((x + w) = (x), w)": "{w = w}",
+        "Solve(f_1(x + T) = f_1(x), T)": "{T = T}"
+    });
+
+    const informe = analizarPeriodo(api, crearFuncionNormal("x"));
+
+    assert.notEqual(informe.estado, "ok");
+    assert.equal(informe.periodo, null);
+    assert.deepEqual(lineasDePeriodo(informe), []);
+});
