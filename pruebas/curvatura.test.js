@@ -333,3 +333,65 @@ test("la tautología x = x de f'' = 0 no inventa puntos de inflexión", () => {
     assert.equal(informe.estado, "sin-curvatura");
     assert.deepEqual(informe.inflexion.puntos, []);
 });
+
+test("con ℝ - {1} de dominio, la concavidad no cubre el punto excluido", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x = x}",
+        "Solve(f_1''(x) < 0, x)": "{}",
+        "InflectionPoint(f_1)": "{}",
+        "Solve(f_1''(x) = 0, x)": "{}"
+    });
+
+    const informe = analizarCurvatura(
+        api,
+        crearFuncionNormal("(x^2 - 1)/(x - 1)"),
+        {
+            informeDominio: {
+                estado: "resuelto",
+                condiciones: [],
+                exclusiones: ["1"]
+            }
+        }
+    );
+
+    assert.deepEqual(informe.arriba.condiciones, ["x < 1", "x > 1"]);
+    assert.equal(informe.estado, "ok");
+
+    const [arriba, abajo] = lineasDeCurvatura(informe);
+
+    assert.equal(arriba.texto, "Cóncava hacia arriba (⌣) en ℝ - {1}.");
+    assert.deepEqual(arriba.tramos, [
+        { inferior: null, superior: { valor: "1", incluido: false } },
+        { inferior: { valor: "1", incluido: false }, superior: null }
+    ]);
+    assert.equal(abajo, "Sin intervalos de concavidad hacia abajo.");
+});
+
+test("x^3/x: la concavidad no cubre el 0 excluido (dominio en intervalos)", () => {
+    const api = apiQueResponde({
+        "Solve(f_1''(x) > 0, x)": "{x = x}",
+        "Solve(f_1''(x) < 0, x)": "{}",
+        "InflectionPoint(f_1)": "{}",
+        "Solve(f_1''(x) = 0, x)": "{}"
+    });
+
+    const informe = analizarCurvatura(api, crearFuncionNormal("x^3/x"), {
+        informeDominio: {
+            estado: "resuelto",
+            condiciones: ["x < 0", "x > 0"],
+            exclusiones: []
+        }
+    });
+
+    assert.deepEqual(informe.arriba.condiciones, ["x < 0", "x > 0"]);
+    assert.equal(informe.estado, "ok");
+
+    const [arriba, abajo] = lineasDeCurvatura(informe);
+
+    assert.equal(arriba.texto, "Cóncava hacia arriba (⌣) en ℝ - {0}.");
+    assert.deepEqual(arriba.tramos, [
+        { inferior: null, superior: { valor: "0", incluido: false } },
+        { inferior: { valor: "0", incluido: false }, superior: null }
+    ]);
+    assert.equal(abajo, "Sin intervalos de concavidad hacia abajo.");
+});

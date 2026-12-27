@@ -9,8 +9,12 @@ import {
 import { traducirRestriccion } from "../app/src/analisis/condiciones.js";
 import {
     analizarDominio,
+    descontarExclusiones,
+    intersecarConElDominio,
     normalizarConjunto
 } from "../app/src/analisis/dominio.js";
+import { estructurarConjunto } from "../app/src/analisis/conjuntos.js";
+import { tramosDeEstructura } from "../app/src/presentacion/lineas.js";
 import { GRADOS } from "../app/src/geogebra/unidadAngular.js";
 
 function restriccionDe(expresion) {
@@ -339,5 +343,53 @@ test("si no se puede comprobar el parámetro, el dominio no se vacía", () => {
 
     assert.equal(informe.estado, "sin-restricciones");
     assert.equal(informe.conjunto, "ℝ");
+});
+
+test("descontarExclusiones: ℝ - {1} parte las condiciones por el punto excluido", () => {
+    assert.deepEqual(descontarExclusiones(["x"], ["1"]), ["x < 1", "x > 1"]);
+    assert.deepEqual(descontarExclusiones(["x = x"], ["1"]), ["x < 1", "x > 1"]);
+    assert.deepEqual(
+        descontarExclusiones(["0 ≤ x ≤ 2"], ["1"]),
+        ["0 ≤ x < 1", "1 < x ≤ 2"]
+    );
+    assert.deepEqual(descontarExclusiones(["x ≥ 0"], ["0"]), ["x > 0"]);
+});
+
+test("descontarExclusiones: sin exclusiones numéricas no cambia nada", () => {
+    const condiciones = ["x > 0"];
+
+    assert.equal(descontarExclusiones(condiciones, []), condiciones);
+    // Las familias (`k π`) no se comparan ni se descuentan aquí.
+    assert.equal(descontarExclusiones(condiciones, ["k_{1} π"]), condiciones);
+    // Un punto fuera del intervalo tampoco lo toca.
+    assert.deepEqual(descontarExclusiones(condiciones, ["-5"]), ["x > 0"]);
+});
+
+test("tramosDeEstructura parte la recta menos puntos en tramos abiertos", () => {
+    const estructura = estructurarConjunto(["x < 1", "x > 1"], []);
+
+    assert.deepEqual(tramosDeEstructura(estructura), [
+        { inferior: null, superior: { valor: "1", incluido: false } },
+        { inferior: { valor: "1", incluido: false }, superior: null }
+    ]);
+});
+
+test("una condición tautológica se cruza con el dominio sin consultar al CAS", () => {
+    let llamadas = 0;
+    const api = {
+        setPerspective() {},
+        evalCommandCAS() {
+            llamadas += 1;
+            return "?";
+        }
+    };
+
+    const condiciones = intersecarConElDominio(api, ["x = x"], {
+        condiciones: ["x < 0", "x > 0"],
+        exclusiones: []
+    });
+
+    assert.deepEqual(condiciones, ["x < 0", "x > 0"]);
+    assert.equal(llamadas, 0);
 });
 

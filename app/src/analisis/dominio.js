@@ -15,7 +15,13 @@ import { VARIABLE } from "../matematicas/index.js";
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
 import { RADIANES } from "../geogebra/unidadAngular.js";
 import { condicionesDeIntervalo, traducirRestriccion } from "./condiciones.js";
-import { formatearConjunto, valorDeSolucion } from "./conjuntos.js";
+import {
+    condicionDeIntervalo,
+    formatearConjunto,
+    interpretarCondicion,
+    valorDeSolucion
+} from "./conjuntos.js";
+import { numeroDeTexto } from "./limites.js";
 
 /**
  * Convierte el conjunto devuelto por el CAS en una lista de condiciones.
@@ -393,22 +399,37 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
  * del dominio, porque el dominio es una **unión** (`1 / x`: `x < 0` ∪ `x > 0`)
  * y unirlos con ∧ daría el conjunto vacío.
  *
- * Devuelve las condiciones originales si el dominio no tiene restricciones, si
- * no hay nada que recortar o si alguna consulta no responde (todo o nada, para
- * no mezclar recortado con sin recortar).
+ * Si alguna consulta no responde se conservan las condiciones sin cruzar (todo
+ * o nada, para no mezclar recortado con sin recortar), pero las exclusiones
+ * explícitas del dominio (`ℝ - {1}`) se descuentan siempre.
  */
 export function intersecarConElDominio(api, condiciones, informeDominio) {
+    if (!Array.isArray(condiciones) || condiciones.length === 0) {
+        return condiciones;
+    }
+
     const dominio = Array.isArray(informeDominio?.condiciones)
         ? informeDominio.condiciones
         : [];
+    const exclusiones = Array.isArray(informeDominio?.exclusiones)
+        ? informeDominio.exclusiones
+        : [];
 
-    if (condiciones.length === 0 || dominio.length === 0) {
-        return condiciones;
+    if (dominio.length === 0) {
+        return descontarExclusiones(condiciones, exclusiones);
     }
 
     const recortadas = [];
 
     for (const condicion of condiciones) {
+        // Tautología (`x = x`, como `Solve(2 > 0, x)`): su cruce con el dominio
+        // es el dominio mismo, sin una consulta que el CAS puede no resolver
+        // (`x^3/x`: `(x = x) ∧ (x < 0)`).
+        if (esTodaLaRecta(condicion)) {
+            recortadas.push(...dominio);
+            continue;
+        }
+
         for (const trozo of dominio) {
             const respuesta = consultarCAS(
                 api,
@@ -416,18 +437,143 @@ export function intersecarConElDominio(api, condiciones, informeDominio) {
             );
 
             if (respuesta.estado !== "ok") {
-                return condiciones;
+                return descontarExclusiones(condiciones, exclusiones);
             }
 
             const conjunto = normalizarConjunto(respuesta.valor);
 
             if (conjunto === null) {
-                return condiciones;
+                return descontarExclusiones(condiciones, exclusiones);
             }
 
             recortadas.push(...conjunto);
         }
     }
 
-    return [...new Set(recortadas)];
+    return descontarExclusiones([...new Set(recortadas)], exclusiones);
+}
+
+/** Indica si una condición es toda la recta (`x`, `x = x`, tautología del CAS). */
+function esTodaLaRecta(condicion) {
+    const intervalo = interpretarCondicion(condicion);
+
+    return intervalo !== null
+        && (intervalo.punto === null || intervalo.punto === undefined)
+        && intervalo.inferior === null
+        && intervalo.superior === null;
+}
+
+const EPSILON_COTAS = 1e-9;
+
+/** Cota de un intervalo como número (null si es infinita o simbólica). */
+function cotaNumerica(cota) {
+    if (cota === null || cota === undefined) {
+        return null;
+    }
+
+    return numeroDeTexto(cota.valor);
+}
+
+/**
+ * Parte un intervalo por un punto excluido `{ texto, valor }`.
+ *
+ *   [a, b] con a < p < b → [a, p) y (p, b]
+ *   [a, +∞) con p = a    → (a, +∞)
+ *   (-∞, +∞)             → (-∞, p) y (p, +∞)
+ *
+ * Si la cota es simbólica (no numérica), el punto cae fuera o la cota ya está
+ * abierta, el intervalo se devuelve tal cual. Devuelve una lista de intervalos.
+ */
+function partirPorPunto(intervalo, punto) {
+    if (intervalo.punto !== null && intervalo.punto !== undefined) {
+        return [intervalo];
+    }
+
+    const inferior = cotaNumerica(intervalo.inferior);
+    const superior = cotaNumerica(intervalo.superior);
+
+    if ((intervalo.inferior !== null && inferior === null)
+        || (intervalo.superior !== null && superior === null)) {
+        return [intervalo];
+    }
+
+    const porEncimaDelInferior = inferior === null
+        || punto.valor > inferior + EPSILON_COTAS;
+    const porDebajoDelSuperior = superior === null
+        || punto.valor < superior - EPSILON_COTAS;
+
+    if (porEncimaDelInferior && porDebajoDelSuperior) {
+        const abierto = { valor: punto.texto, incluido: false };
+
+        return [
+            { punto: null, inferior: intervalo.inferior, superior: abierto },
+            { punto: null, inferior: abierto, superior: intervalo.superior }
+        ];
+    }
+
+    if (inferior !== null && Math.abs(punto.valor - inferior) <= EPSILON_COTAS) {
+        return intervalo.inferior.incluido
+            ? [{ ...intervalo, inferior: { ...intervalo.inferior, incluido: false } }]
+            : [intervalo];
+    }
+
+    if (superior !== null && Math.abs(punto.valor - superior) <= EPSILON_COTAS) {
+        return intervalo.superior.incluido
+            ? [{ ...intervalo, superior: { ...intervalo.superior, incluido: false } }]
+            : [intervalo];
+    }
+
+    return [intervalo];
+}
+
+/**
+ * Descuenta los puntos excluidos del dominio (`ℝ - {1}`) de una lista de
+ * condiciones: cada condición se parte en los intervalos que dejan las
+ * exclusiones numéricas. Las simbólicas o en familia (`k π`) se ignoran, y las
+ * condiciones que no se interpretan se dejan tal cual.
+ */
+export function descontarExclusiones(condiciones, exclusiones) {
+    if (!Array.isArray(condiciones) || condiciones.length === 0) {
+        return condiciones;
+    }
+
+    const puntos = (Array.isArray(exclusiones) ? exclusiones : [])
+        .map(texto => ({
+            texto: String(texto).trim(),
+            valor: numeroDeTexto(texto)
+        }))
+        .filter(punto => punto.texto !== "" && punto.valor !== null);
+
+    if (puntos.length === 0) {
+        return condiciones;
+    }
+
+    const resultado = [];
+
+    condiciones.forEach(condicion => {
+        const intervalo = interpretarCondicion(condicion);
+
+        if (intervalo === null
+            || (intervalo.punto !== null && intervalo.punto !== undefined)) {
+            resultado.push(condicion);
+            return;
+        }
+
+        let partes = [intervalo];
+
+        puntos.forEach(punto => {
+            partes = partes.flatMap(parte => partirPorPunto(parte, punto));
+        });
+
+        partes.forEach(parte => {
+            if (parte.inferior === null && parte.superior === null) {
+                resultado.push(condicion);
+                return;
+            }
+
+            resultado.push(condicionDeIntervalo(parte.inferior, parte.superior));
+        });
+    });
+
+    return [...new Set(resultado)];
 }

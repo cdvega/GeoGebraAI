@@ -42,8 +42,17 @@ export function tramosDeEstructura(estructura) {
         return [];
     }
 
-    if (estructura.tipo === "recta" || estructura.tipo === "rectaMenosPuntos") {
+    if (estructura.tipo === "recta") {
         return [{ inferior: null, superior: null }];
+    }
+
+    if (estructura.tipo === "rectaMenosPuntos") {
+        // Con familias (`k π`) las cotas no se pueden dibujar: la recta entera.
+        if (contieneFamilias(estructura)) {
+            return [{ inferior: null, superior: null }];
+        }
+
+        return partirRectaEnPuntos(estructura.puntos);
     }
 
     if (estructura.tipo !== "intervalos") {
@@ -60,6 +69,34 @@ export function tramosDeEstructura(estructura) {
             inferior: intervalo.inferior ?? null,
             superior: intervalo.superior ?? null
         }));
+}
+
+/**
+ * Parte la recta en los intervalos abiertos que dejan los puntos excluidos:
+ * `["1"]` → `(-∞, 1)` y `(1, +∞)`.
+ */
+function partirRectaEnPuntos(puntos) {
+    const lista = (Array.isArray(puntos) ? puntos : [])
+        .filter(punto => punto !== null && punto !== undefined && punto !== "");
+
+    if (lista.length === 0) {
+        return [{ inferior: null, superior: null }];
+    }
+
+    const tramos = [];
+    let inferior = null;
+
+    lista.forEach(punto => {
+        tramos.push({
+            inferior,
+            superior: { valor: String(punto), incluido: false }
+        });
+        inferior = { valor: String(punto), incluido: false };
+    });
+
+    tramos.push({ inferior, superior: null });
+
+    return tramos;
 }
 
 /**
