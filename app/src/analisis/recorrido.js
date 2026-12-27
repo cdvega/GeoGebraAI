@@ -23,6 +23,13 @@
  */
 
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
+import { textoGeoGebra } from "../geogebra/textoGeoGebra.js";
+import { RADIANES } from "../geogebra/unidadAngular.js";
+import { VARIABLE, simbolosDeAST } from "../matematicas/index.js";
+import {
+    condicionesDeIntervalo,
+    traducirRestriccion
+} from "./condiciones.js";
 import {
     condicionDeIntervalo,
     estructurarConjunto,
@@ -116,7 +123,8 @@ export function intervalosDeDominio(informeDominio) {
  * Devuelve { negInf } / { posInf } / { num, texto, alcanzado }, o undefined si
  * no se puede usar (el llamante marca el intervalo como no resuelto).
  */
-function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
+function limiteLateral(api, nombre, extremo, lado, informe, periodo = null, opciones = {}) {
+    const { incluidoAlcanza = false } = opciones;
     let comando;
     const x = extremo === null ? null : String(extremo.valor).replace(/−/g, "-");
 
@@ -156,10 +164,12 @@ function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
 
     // Si el extremo está incluido y el límite lateral devuelve `?` (p. ej.
     // `sqrt(sen(x))` en el borde donde no existe por un lado), el valor en el
-    // punto da el extremo alcanzado.
+    // punto da el extremo alcanzado. Con una expresión de tramo no se puede
+    // preguntar `expr(x0)`: ahí `incluidoAlcanza` decide sin consultar.
     if ((respuesta.estado !== "ok" || valor.tipo === "indeterminado")
         && extremo !== null
-        && extremo.incluido) {
+        && extremo.incluido
+        && !incluidoAlcanza) {
         const enPunto = consultarCAS(api, `${nombre}(${x})`);
 
         if (enPunto.estado === "ok") {
@@ -201,11 +211,15 @@ function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
         let alcanzado = false;
 
         if (extremo !== null && extremo.incluido) {
-            const enPunto = consultarCAS(api, `${nombre}(${x})`);
+            if (incluidoAlcanza) {
+                alcanzado = true;
+            } else {
+                const enPunto = consultarCAS(api, `${nombre}(${x})`);
 
-            if (enPunto.estado === "ok") {
-                alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor))
-                    || mismoValorCAS(api, respuesta.valor, enPunto.valor);
+                if (enPunto.estado === "ok") {
+                    alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor))
+                        || mismoValorCAS(api, respuesta.valor, enPunto.valor);
+                }
             }
         }
 
@@ -220,10 +234,14 @@ function limiteLateral(api, nombre, extremo, lado, informe, periodo = null) {
     let alcanzado = false;
 
     if (extremo !== null && extremo.incluido) {
-        const enPunto = consultarCAS(api, `${nombre}(${x})`);
+        if (incluidoAlcanza) {
+            alcanzado = true;
+        } else {
+            const enPunto = consultarCAS(api, `${nombre}(${x})`);
 
-        if (enPunto.estado === "ok") {
-            alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor));
+            if (enPunto.estado === "ok") {
+                alcanzado = mismoResultado(valor, interpretarResultado(enPunto.valor));
+            }
         }
     }
 
@@ -371,6 +389,64 @@ function intervaloImagenDeCandidatos(api, candidatos) {
     };
 }
 
+/**
+ * Indica si una imagen es un valor aislado (`{ punto: { valor, num } }`) en
+ * lugar de un intervalo.
+ */
+function esImagenPuntual(imagen) {
+    return imagen !== null && typeof imagen === "object" && imagen.punto !== undefined;
+}
+
+/**
+ * Convierte una imagen con ínfimo y supremo iguales en un valor aislado si se
+ * alcanza, o en nada (null) si no. Las imágenes normales se devuelven tal cual.
+ */
+function imagenNormalizada(imagen) {
+    if (imagen === null || esImagenPuntual(imagen)) {
+        return imagen;
+    }
+
+    const { inferior, superior } = imagen;
+
+    if (inferior === null || superior === null) {
+        return imagen;
+    }
+
+    const numerosIguales = typeof inferior.num === "number"
+        && typeof superior.num === "number"
+        && Math.abs(inferior.num - superior.num) <= TOLERANCIA;
+    const textosIguales = inferior.num === undefined && superior.num === undefined
+        && String(inferior.valor) === String(superior.valor);
+
+    if (!numerosIguales && !textosIguales) {
+        return imagen;
+    }
+
+    if (!inferior.incluido && !superior.incluido) {
+        return null;
+    }
+
+    return {
+        punto: {
+            valor: inferior.valor,
+            num: typeof inferior.num === "number" ? inferior.num : null
+        }
+    };
+}
+
+/**
+ * Indica si una imagen tiene alguna cota simbólica (sin valor numérico): con
+ * varias imágenes de ese tipo no se intenta ordenarlas ni fusionarlas.
+ */
+function tieneCotaSimbolica(imagen) {
+    if (esImagenPuntual(imagen)) {
+        return typeof imagen.punto.num !== "number";
+    }
+
+    return (imagen.inferior !== null && typeof imagen.inferior.num !== "number")
+        || (imagen.superior !== null && typeof imagen.superior.num !== "number");
+}
+
 function numeroDeInferior(inferior) {
     return inferior === null ? -Infinity : inferior.num;
 }
@@ -394,20 +470,55 @@ function seSolapan(actual, ultimo) {
     return tocan && cierran;
 }
 
+/** Indica si un valor aislado cae dentro de una imagen de intervalo. */
+function puntoDentroDeImagen(punto, imagen) {
+    const numero = punto.punto.num;
+
+    if (esImagenPuntual(imagen) || typeof numero !== "number") {
+        return false;
+    }
+
+    const inicio = numeroDeInferior(imagen.inferior);
+    const fin = numeroDeSuperior(imagen.superior);
+
+    if (numero > inicio + TOLERANCIA && numero < fin - TOLERANCIA) {
+        return true;
+    }
+
+    const enInicio = Math.abs(numero - inicio) <= TOLERANCIA
+        && (imagen.inferior === null || imagen.inferior.incluido);
+    const enFin = Math.abs(numero - fin) <= TOLERANCIA
+        && (imagen.superior === null || imagen.superior.incluido);
+
+    return enInicio || enFin;
+}
+
 /**
- * Fusiona intervalos que se solapan o que se tocan cerrando el punto común.
+ * Fusiona las imágenes: los intervalos que se solapan o que se tocan cerrando
+ * el punto común se unen; los valores aislados (`{ punto }`) se conservan si
+ * no caen dentro de un intervalo ni se repiten.
  */
 function fusionar(imagenes) {
-    const ordenadas = [...imagenes].sort(
-        (a, b) => numeroDeInferior(a.inferior) - numeroDeInferior(b.inferior)
-    );
-
+    const intervalos = imagenes
+        .filter(imagen => !esImagenPuntual(imagen))
+        .sort((a, b) => numeroDeInferior(a.inferior) - numeroDeInferior(b.inferior));
+    const puntos = imagenes.filter(esImagenPuntual).map(imagen => ({ ...imagen }));
     const resultado = [];
 
-    ordenadas.forEach(imagen => {
+    intervalos.forEach(imagen => {
         const ultimo = resultado[resultado.length - 1];
 
         if (ultimo && seSolapan(imagen, ultimo)) {
+            // Mismo extremo inferior: si alguno lo incluye, queda incluido.
+            if (ultimo.inferior !== null
+                && imagen.inferior !== null
+                && imagen.inferior.incluido
+                && !ultimo.inferior.incluido
+                && Math.abs(numeroDeInferior(imagen.inferior)
+                    - numeroDeInferior(ultimo.inferior)) <= TOLERANCIA) {
+                ultimo.inferior = { ...ultimo.inferior, incluido: true };
+            }
+
             const finActual = numeroDeSuperior(imagen.superior);
             const finUltimo = numeroDeSuperior(ultimo.superior);
 
@@ -424,10 +535,28 @@ function fusionar(imagenes) {
         resultado.push({ ...imagen });
     });
 
+    puntos
+        .sort((a, b) => (a.punto.num ?? Infinity) - (b.punto.num ?? Infinity))
+        .forEach(punto => {
+            const dentro = resultado.some(imagen => puntoDentroDeImagen(punto, imagen));
+            const repetido = resultado.some(imagen => esImagenPuntual(imagen)
+                && typeof imagen.punto.num === "number"
+                && typeof punto.punto.num === "number"
+                && Math.abs(imagen.punto.num - punto.punto.num) <= TOLERANCIA);
+
+            if (!dentro && !repetido) {
+                resultado.push(punto);
+            }
+        });
+
     return resultado;
 }
 
 function formatearIntervalo(intervalo) {
+    if (intervalo.punto !== null && intervalo.punto !== undefined) {
+        return `{${intervalo.punto}}`;
+    }
+
     const izquierda = intervalo.inferior === null
         ? "(-∞"
         : `${intervalo.inferior.incluido ? "[" : "("}${intervalo.inferior.valor}`;
@@ -439,20 +568,35 @@ function formatearIntervalo(intervalo) {
     return `${izquierda}, ${derecha}`;
 }
 
+/** Clave de orden de una imagen: su ínfimo o el valor del punto aislado. */
+function claveDeImagen(imagen) {
+    if (esImagenPuntual(imagen)) {
+        return typeof imagen.punto.num === "number" ? imagen.punto.num : Infinity;
+    }
+
+    return numeroDeInferior(imagen.inferior);
+}
+
 /**
  * Convierte la lista de imágenes fusionadas en la estructura de conjunto que
  * entiende `latexDeConjunto` (recta, recta menos puntos, intervalos), junto
- * con su texto plano de reserva.
+ * con su texto plano de reserva. Los valores aislados se escriben como
+ * intervalos que son un punto (`{valor}`).
  */
 function estructurar(imagenes) {
-    if (imagenes.length === 1
-        && imagenes[0].inferior === null
-        && imagenes[0].superior === null) {
+    const ordenadas = [...imagenes].sort((a, b) => claveDeImagen(a) - claveDeImagen(b));
+
+    if (ordenadas.length === 1
+        && !esImagenPuntual(ordenadas[0])
+        && ordenadas[0].inferior === null
+        && ordenadas[0].superior === null) {
         return { tipo: "recta", exclusiones: [], conjunto: "ℝ" };
     }
 
-    if (imagenes.length === 2) {
-        const [primera, segunda] = imagenes;
+    if (ordenadas.length === 2
+        && !esImagenPuntual(ordenadas[0])
+        && !esImagenPuntual(ordenadas[1])) {
+        const [primera, segunda] = ordenadas;
 
         const puntoComun = primera.inferior === null
             && primera.superior !== null
@@ -472,15 +616,17 @@ function estructurar(imagenes) {
         }
     }
 
-    const intervalos = imagenes.map(imagen => ({
-        punto: null,
-        inferior: imagen.inferior === null
-            ? null
-            : { valor: imagen.inferior.valor, incluido: imagen.inferior.incluido },
-        superior: imagen.superior === null
-            ? null
-            : { valor: imagen.superior.valor, incluido: imagen.superior.incluido }
-    }));
+    const intervalos = ordenadas.map(imagen => (esImagenPuntual(imagen)
+        ? { punto: imagen.punto.valor, inferior: null, superior: null }
+        : {
+            punto: null,
+            inferior: imagen.inferior === null
+                ? null
+                : { valor: imagen.inferior.valor, incluido: imagen.inferior.incluido },
+            superior: imagen.superior === null
+                ? null
+                : { valor: imagen.superior.valor, incluido: imagen.superior.incluido }
+        }));
 
     return {
         tipo: "intervalos",
@@ -1041,6 +1187,342 @@ function recorridoDePeriodicaPorTrozos(api, nombre, periodo, informeDominio, inf
     return true;
 }
 
+/** Extremos interiores de f_1 válidos (los que no son crudos). */
+function extremosDe(informeExtremos) {
+    return Array.isArray(informeExtremos?.extremos)
+        ? informeExtremos.extremos.filter(extremo => extremo.crudo === undefined)
+        : [];
+}
+
+/**
+ * Valor de una expresión constante (sin `x`): el texto simplificado por el
+ * CAS y, si se puede leer, su número.
+ */
+function valorDeConstante(api, expresion, informe) {
+    const respuesta = consultarCAS(api, `Simplify(${expresion})`);
+
+    if (respuesta.estado !== "ok") {
+        informe.sinResolver.push(`valor constante ${expresion}`);
+
+        return null;
+    }
+
+    const valor = respuesta.valor.trim();
+
+    return { valor, num: aNumero(valor) };
+}
+
+/**
+ * Cierra el informe del recorrido a partir de las imágenes: si hay varias con
+ * cotas simbólicas no se ordenan (indeterminado); si no, se fusionan y se
+ * construyen la estructura y el conjunto.
+ */
+function cerrarInforme(imagenes, fallo, informe) {
+    if (imagenes.length > 1 && imagenes.some(tieneCotaSimbolica)) {
+        informe.estado = "indeterminado";
+        informe.sinResolver.push("cotas simbólicas con el dominio en varios trozos");
+
+        return informe;
+    }
+
+    const estructura = estructurar(fusionar(imagenes));
+
+    informe.estructura = {
+        tipo: estructura.tipo,
+        intervalos: estructura.intervalos,
+        puntos: estructura.puntos,
+        exclusiones: estructura.exclusiones
+    };
+    informe.conjunto = estructura.conjunto;
+
+    if (fallo || informe.sinResolver.length > 0) {
+        informe.estado = "parcial";
+    }
+
+    return informe;
+}
+
+/**
+ * Recorrido de una función constante (sin `x` en la expresión): su imagen es
+ * un único valor, `Simplify(<expresión>)`.
+ */
+function recorridoDeConstante(api, modelo, unidadAngular, informe) {
+    let expresion;
+
+    try {
+        expresion = textoGeoGebra(modelo.expresion.ast, { unidadAngular });
+    } catch (error) {
+        informe.estado = "indeterminado";
+        informe.sinResolver.push("expresión constante");
+
+        return informe;
+    }
+
+    const punto = valorDeConstante(api, expresion, informe);
+
+    if (punto === null) {
+        informe.estado = "indeterminado";
+
+        return informe;
+    }
+
+    return cerrarInforme([{ punto }], false, informe);
+}
+
+/**
+ * Cota de un intervalo declarado de un tramo como la espera el resto del
+ * módulo: `{ valor, incluido }` con el texto en sintaxis de GeoGebra, o null
+ * si es infinita.
+ */
+function limiteDeTramo(limite, unidadAngular) {
+    if (!limite || limite.infinito) {
+        return null;
+    }
+
+    const texto = limite.ast
+        ? textoGeoGebra(limite.ast, { unidadAngular })
+        : String(limite.texto ?? limite.valor);
+
+    return { valor: texto, incluido: Boolean(limite.incluido) };
+}
+
+/**
+ * Intervalos efectivos de un tramo: el intervalo declarado recortado por las
+ * restricciones de su expresión. Devuelve `[]` si el tramo no está definido en
+ * ningún punto y `null` (con `sinResolver`) si no se puede determinar (por
+ * ejemplo, restricciones de tangente).
+ */
+function intervalosEfectivosDeTramo(api, tramo, unidadAngular, informe) {
+    const restricciones = Array.isArray(tramo.expresion?.restricciones)
+        ? tramo.expresion.restricciones
+        : [];
+    const traducciones = restricciones.map(restriccion =>
+        traducirRestriccion(restriccion, { unidadAngular })
+    );
+
+    if (traducciones.some(traduccion => traduccion.clase === "imposible")) {
+        return [];
+    }
+
+    const noSoportadas = traducciones.filter(traduccion => traduccion.clase !== "inclusion");
+
+    if (noSoportadas.length > 0) {
+        informe.sinResolver.push(`restricciones del tramo ${tramo.numero}`);
+
+        return null;
+    }
+
+    const inclusiones = traducciones.flatMap(traduccion => traduccion.condiciones);
+
+    if (inclusiones.length === 0) {
+        return [{
+            inferior: limiteDeTramo(tramo.intervalo.inferior, unidadAngular),
+            superior: limiteDeTramo(tramo.intervalo.superior, unidadAngular)
+        }];
+    }
+
+    const condiciones = [
+        ...condicionesDeIntervalo(tramo.intervalo),
+        ...inclusiones
+    ];
+    const unidas = condiciones.map(condicion => `(${condicion})`).join(" ∧ ");
+    const respuesta = consultarCAS(api, `Solve(${unidas}, ${VARIABLE})`);
+    const conjunto = respuesta.estado === "ok"
+        ? normalizarConjunto(respuesta.valor)
+        : null;
+    const estructura = conjunto === null
+        ? null
+        : estructurarConjunto(conjunto);
+
+    if (estructura === null || estructura.tipo === "rectaMenosPuntos") {
+        informe.sinResolver.push(`dominio del tramo ${tramo.numero}`);
+
+        return null;
+    }
+
+    if (estructura.tipo === "recta") {
+        return [{ inferior: null, superior: null }];
+    }
+
+    return estructura.intervalos
+        .filter(intervalo => intervalo && !intervalo.punto)
+        .map(intervalo => ({
+            inferior: intervalo.inferior ?? null,
+            superior: intervalo.superior ?? null
+        }));
+}
+
+/**
+ * Imagen de la expresión de un tramo sobre uno de sus intervalos efectivos:
+ * límites laterales en los extremos (con `incluidoAlcanza`: en el dominio
+ * efectivo la expresión es continua), los extremos interiores del tramo en
+ * intervalos acotados (`Extremum`/`Min`/`Max` de su expresión) y los extremos
+ * globales de f_1 que caen dentro.
+ */
+function imagenDeTramoIntervalo(api, expresion, intervalo, extremos, informe) {
+    const opciones = { incluidoAlcanza: true };
+    const izquierda = limiteLateral(
+        api,
+        expresion,
+        intervalo.inferior,
+        "izquierda",
+        informe,
+        null,
+        opciones
+    );
+
+    if (izquierda === undefined) {
+        return null;
+    }
+
+    const derecha = limiteLateral(
+        api,
+        expresion,
+        intervalo.superior,
+        "derecha",
+        informe,
+        null,
+        opciones
+    );
+
+    if (derecha === undefined) {
+        return null;
+    }
+
+    const candidatos = [izquierda, derecha];
+
+    extremos.forEach(extremo => {
+        const xNum = aNumero(extremo.x);
+
+        if (xNum === null || !extremoInterior(xNum, intervalo)) {
+            return;
+        }
+
+        candidatos.push({
+            num: aNumero(extremo.y),
+            texto: extremo.y,
+            alcanzado: true
+        });
+    });
+
+    const a = intervalo.inferior === null ? null : intervalo.inferior.valor;
+    const b = intervalo.superior === null ? null : intervalo.superior.valor;
+
+    if (a !== null && b !== null) {
+        let ordenadas = [];
+
+        for (const comando of [
+            `Extremum(${expresion}, (${a}), (${b}))`,
+            `Assume((${a}) < x < (${b}), Extremum(${expresion}))`
+        ]) {
+            const respuesta = consultarCAS(api, comando);
+
+            if (respuesta.estado === "ok") {
+                ordenadas = ordenadasDePuntos(respuesta.valor);
+
+                if (ordenadas.length > 0) {
+                    break;
+                }
+            }
+        }
+
+        if (ordenadas.length === 0) {
+            [`Min(${expresion}, (${a}), (${b}))`, `Max(${expresion}, (${a}), (${b}))`]
+                .forEach(comando => {
+                    const respuesta = consultarCAS(api, comando);
+
+                    if (respuesta.estado === "ok") {
+                        ordenadas.push(...ordenadasDePuntos(respuesta.valor));
+                    }
+                });
+        }
+
+        ordenadas.forEach(ordenada => {
+            const numero = aNumero(ordenada);
+
+            if (numero === null) {
+                informe.sinResolver.push(`extremo en y = ${ordenada}`);
+
+                return;
+            }
+
+            candidatos.push({ num: numero, texto: ordenada, alcanzado: true });
+        });
+    }
+
+    return intervaloImagenDeCandidatos(api, candidatos);
+}
+
+/**
+ * Recorrido de una función a trozos: unión de las imágenes de cada tramo
+ * sobre su intervalo efectivo. Los saltos y los tramos constantes aportan
+ * valores aislados (`{ valor }`); un tramo que no se puede resolver deja el
+ * recorrido «parcial».
+ */
+function recorridoDeTrozos(api, modelo, unidadAngular, extremos, informe) {
+    const tramos = Array.isArray(modelo.tramos) ? modelo.tramos : [];
+    const imagenes = [];
+    let fallo = false;
+
+    tramos.forEach(tramo => {
+        const intervalos = intervalosEfectivosDeTramo(api, tramo, unidadAngular, informe);
+
+        if (intervalos === null) {
+            fallo = true;
+            return;
+        }
+
+        if (intervalos.length === 0 || !tramo.expresion?.ast) {
+            return;
+        }
+
+        let expresion;
+
+        try {
+            expresion = textoGeoGebra(tramo.expresion.ast, { unidadAngular });
+        } catch (error) {
+            informe.sinResolver.push(`expresión del tramo ${tramo.numero}`);
+            fallo = true;
+            return;
+        }
+
+        if (!simbolosDeAST(tramo.expresion.ast).includes(VARIABLE)) {
+            const punto = valorDeConstante(api, expresion, informe);
+
+            if (punto === null) {
+                fallo = true;
+                return;
+            }
+
+            imagenes.push({ punto });
+            return;
+        }
+
+        intervalos.forEach(intervalo => {
+            const imagen = imagenDeTramoIntervalo(api, expresion, intervalo, extremos, informe);
+
+            if (imagen === null) {
+                fallo = true;
+                return;
+            }
+
+            const normalizada = imagenNormalizada(imagen);
+
+            if (normalizada !== null) {
+                imagenes.push(normalizada);
+            }
+        });
+    });
+
+    if (imagenes.length === 0) {
+        informe.estado = "indeterminado";
+
+        return informe;
+    }
+
+    return cerrarInforme(imagenes, fallo, informe);
+}
+
 /**
  * Analiza el recorrido de f_1.
  *
@@ -1061,6 +1543,7 @@ function recorridoDePeriodicaPorTrozos(api, nombre, periodo, informeDominio, inf
  */
 export function analizarRecorrido(api, modelo, {
     id = 1,
+    unidadAngular = RADIANES,
     informeDominio = null,
     informeExtremos = null,
     informePeriodo = null
@@ -1080,9 +1563,9 @@ export function analizarRecorrido(api, modelo, {
         return informe;
     }
 
-    if (modelo.tipo !== "normal") {
+    if (modelo.tipo !== "normal" && modelo.tipo !== "trozos") {
         informe.estado = "indeterminado";
-        informe.sinResolver.push("función a trozos");
+        informe.sinResolver.push("tipo de función no soportado");
 
         return informe;
     }
@@ -1091,6 +1574,18 @@ export function analizarRecorrido(api, modelo, {
         informe.estado = "no-disponible";
 
         return informe;
+    }
+
+    const extremos = extremosDe(informeExtremos);
+
+    if (modelo.tipo === "trozos") {
+        return recorridoDeTrozos(api, modelo, unidadAngular, extremos, informe);
+    }
+
+    // Función constante (sin x): su imagen es un único valor.
+    if (modelo.expresion?.ast
+        && !simbolosDeAST(modelo.expresion.ast).includes(VARIABLE)) {
+        return recorridoDeConstante(api, modelo, unidadAngular, informe);
     }
 
     const intervalosDominio = intervalosDeDominio(informeDominio);
@@ -1125,10 +1620,6 @@ export function analizarRecorrido(api, modelo, {
         return informe;
     }
 
-    const extremos = Array.isArray(informeExtremos?.extremos)
-        ? informeExtremos.extremos.filter(extremo => extremo.crudo === undefined)
-        : [];
-
     const imagenes = [];
     let fallo = false;
 
@@ -1140,7 +1631,11 @@ export function analizarRecorrido(api, modelo, {
             return;
         }
 
-        imagenes.push(imagen);
+        const normalizada = imagenNormalizada(imagen);
+
+        if (normalizada !== null) {
+            imagenes.push(normalizada);
+        }
     });
 
     if (imagenes.length === 0) {
@@ -1155,31 +1650,7 @@ export function analizarRecorrido(api, modelo, {
 
     // Con cotas simbólicas (`π/2`…) la imagen solo se da si el dominio es un
     // único intervalo: fusionar varios trozos exigiría comparar cotas exactas.
-    if (imagenes.length > 1 && imagenes.some(imagen => (
-        (imagen.inferior !== null && imagen.inferior.num === undefined)
-        || (imagen.superior !== null && imagen.superior.num === undefined)
-    ))) {
-        informe.estado = "indeterminado";
-        informe.sinResolver.push("cotas simbólicas con el dominio en varios trozos");
-
-        return informe;
-    }
-
-    const estructura = estructurar(fusionar(imagenes));
-
-    informe.estructura = {
-        tipo: estructura.tipo,
-        intervalos: estructura.intervalos,
-        puntos: estructura.puntos,
-        exclusiones: estructura.exclusiones
-    };
-    informe.conjunto = estructura.conjunto;
-
-    if (fallo || informe.sinResolver.length > 0) {
-        informe.estado = "parcial";
-    }
-
-    return informe;
+    return cerrarInforme(imagenes, fallo, informe);
 }
 
 

@@ -1,7 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { crearFuncionNormal } from "../app/src/matematicas/index.js";
+import {
+    crearFuncionATrozos,
+    crearFuncionNormal
+} from "../app/src/matematicas/index.js";
 import { analizarRecorrido } from "../app/src/analisis/recorrido.js";
 import { lineasDeRecorrido } from "../app/src/presentacion/recorrido.js";
 
@@ -657,3 +660,108 @@ test("asin(x): recorrido [-π/2, π/2] con los extremos alcanzados", () => {
     }]);
 });
 
+
+test("una constante tiene recorrido de un solo valor: {2}", () => {
+    const api = apiQueResponde({ "Simplify(2)": "2" });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("2"), {
+        informeDominio: dominio({ estado: "sin-restricciones" }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "{2}");
+    assert.deepEqual(informe.estructura.intervalos, [
+        { punto: "2", inferior: null, superior: null }
+    ]);
+    assert.deepEqual(lineasDeRecorrido(informe), [{
+        latex: "\\text{Recorrido: } \\left\\{2\\right\\}",
+        texto: "Recorrido: {2}",
+        recorrido: informe.estructura
+    }]);
+});
+
+test("a trozos: escalón con salto, recorrido {−1} ∪ {1}", () => {
+    const api = apiQueResponde({
+        "Simplify(-1)": "-1",
+        "Simplify(1)": "1"
+    });
+    const modelo = crearFuncionATrozos([
+        { expresion: "-1", inferior: "", superior: "0", superiorIncluido: false },
+        { expresion: "1", inferior: "0", superior: "", inferiorIncluido: true }
+    ]);
+
+    const informe = analizarRecorrido(api, modelo, {
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "{-1} ∪ {1}");
+    assert.deepEqual(
+        informe.estructura.intervalos.map(intervalo => intervalo.punto),
+        ["-1", "1"]
+    );
+});
+
+test("a trozos: x^2 a la izquierda y x a la derecha dan [0, +∞)", () => {
+    const api = apiQueResponde({
+        "Limit(x ^ 2, -∞)": "∞",
+        "LimitBelow(x ^ 2, 0)": "0",
+        "LimitAbove(x, 0)": "0",
+        "Limit(x, ∞)": "∞"
+    });
+    const modelo = crearFuncionATrozos([
+        { expresion: "x^2", inferior: "", superior: "0", superiorIncluido: false },
+        { expresion: "x", inferior: "0", superior: "", inferiorIncluido: true }
+    ]);
+
+    const informe = analizarRecorrido(api, modelo, {
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[0, +∞)");
+});
+
+test("a trozos: las restricciones del tramo recortan su intervalo", () => {
+    const api = apiQueResponde({
+        "Solve((x ≥ -1) ∧ (x ≤ 1) ∧ ((x) ≠ 0), x)": "{-1 ≤ x < 0, 0 < x ≤ 1}",
+        "LimitAbove(1 / x, -1)": "-1",
+        "LimitBelow(1 / x, 0)": "-∞",
+        "LimitAbove(1 / x, 0)": "∞",
+        "LimitBelow(1 / x, 1)": "1"
+    });
+    const modelo = crearFuncionATrozos([{
+        expresion: "1/x",
+        inferior: "-1",
+        superior: "1",
+        inferiorIncluido: true,
+        superiorIncluido: true
+    }]);
+
+    const informe = analizarRecorrido(api, modelo, {
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "(-∞, -1] ∪ [1, +∞)");
+});
+
+test("a trozos: un tramo con restricciones de tangente deja el recorrido parcial", () => {
+    const api = apiQueResponde({
+        "Limit(x, -∞)": "-∞",
+        "LimitBelow(x, 0)": "0"
+    });
+    const modelo = crearFuncionATrozos([
+        { expresion: "x", inferior: "", superior: "0", superiorIncluido: false },
+        { expresion: "tan(x)", inferior: "0", superior: "1" }
+    ]);
+
+    const informe = analizarRecorrido(api, modelo, {
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "parcial");
+    assert.equal(informe.conjunto, "(-∞, 0)");
+    assert.deepEqual(informe.sinResolver, ["restricciones del tramo 2"]);
+});

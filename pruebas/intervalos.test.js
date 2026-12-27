@@ -421,6 +421,26 @@ test("el recorrido se resalta sobre el eje Y", () => {
     ]);
 });
 
+test("un recorrido de valores aislados se dibuja con puntos cerrados en el eje Y", () => {
+    const { api, estado } = apiFalsa();
+
+    const resultado = resaltarRecorrido(api, {
+        tipo: "intervalos",
+        intervalos: [
+            { punto: "-1", inferior: null, superior: null },
+            { punto: "1", inferior: null, superior: null }
+        ],
+        exclusiones: []
+    });
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.deepEqual(resultado.etiquetas, ["P_cerrado_1", "P_cerrado_2"]);
+    assert.deepEqual(estado.comandos, [
+        "P_cerrado_1 = (0, -1)",
+        "P_cerrado_2 = (0, 1)"
+    ]);
+});
+
 test("un intervalo fuera de la ventana no se dibuja y uno que cruza se recorta", () => {
     const { api, estado } = apiFalsa();
 

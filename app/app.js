@@ -1275,6 +1275,7 @@ function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos, i
     try {
         const informe = analizarRecorrido(api, modelo, {
             id: 1,
+            unidadAngular: unidadAngularPanel ?? undefined,
             informeDominio,
             informeExtremos,
             informePeriodo

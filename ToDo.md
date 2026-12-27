@@ -7,4 +7,4 @@
     * f1(x)=x/sin⁡(x)
 * Recorrido en funciones a trozos
 * Concavidad en rectas
-* 
+* Periodo: w.en función constante 

@@ -208,6 +208,37 @@ function piezasDeIntervalo(intervalo, minimo, maximo, cortes, advertencias) {
     return { piezas, huecos, cerrados };
 }
 
+/**
+ * Valores aislados de la estructura (intervalos que son un punto, `{ valor }`):
+ * se resaltan como puntos rellenos. Devuelve `[{ numero, texto }]` o null (con
+ * advertencia) si alguno no se puede situar.
+ */
+function puntosDeEstructura(estructura, advertencias) {
+    const puntos = [];
+    const intervalos = Array.isArray(estructura.intervalos)
+        ? estructura.intervalos
+        : [];
+
+    for (const intervalo of intervalos) {
+        if (!intervalo || !intervalo.punto) {
+            continue;
+        }
+
+        const numero = valorNumerico(intervalo.punto);
+        const texto = expresionDe(intervalo.punto);
+
+        if (numero === null || texto === null) {
+            advertir(advertencias, `No se puede situar el punto ${intervalo.punto}.`);
+
+            return null;
+        }
+
+        puntos.push({ numero, texto });
+    }
+
+    return puntos;
+}
+
 /** Puntos sin repetir (dos intervalos contiguos pueden compartir la cota). */
 function unirPuntos(puntos) {
     const unicos = [];
@@ -404,9 +435,15 @@ export function dibujarIntervalos(api, estructura, { eje = "x" } = {}) {
 
     const minimo = eje === "x" ? ventana.xMinimo : ventana.yMinimo;
     const maximo = eje === "x" ? ventana.xMaximo : ventana.yMaximo;
+    const puntos = puntosDeEstructura(estructura, advertencias);
+
+    if (puntos === null) {
+        return { etiquetas: [], advertencias };
+    }
+
     const piezas = [];
     const huecos = [];
-    const cerrados = [];
+    const cerrados = [...puntos];
 
     for (const intervalo of intervalosCrudos(estructura)) {
         const resultado = piezasDeIntervalo(
