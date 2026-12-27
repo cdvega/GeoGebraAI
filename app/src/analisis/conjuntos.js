@@ -9,6 +9,61 @@
 
 import { VARIABLE } from "../matematicas/index.js";
 
+/**
+ * Convierte el conjunto devuelto por el CAS en una lista de condiciones.
+ *
+ *   "{0 ≤ x < 1, x > 1}" → ["0 ≤ x < 1", "x > 1"]
+ *   "{}"                 → []      (conjunto vacío)
+ *   "" o "?"             → null    (sin resultado)
+ *
+ * Solo se quitan las llaves exteriores: k_{1} también usa llaves.
+ */
+export function normalizarConjunto(texto) {
+    if (typeof texto !== "string") {
+        return null;
+    }
+
+    const limpio = texto.trim();
+
+    if (limpio === "" || limpio === "?") {
+        return null;
+    }
+
+    const interior = limpio.startsWith("{") && limpio.endsWith("}")
+        ? limpio.slice(1, -1).trim()
+        : limpio;
+
+    if (interior === "") {
+        return [];
+    }
+
+    const partes = [];
+    let profundidad = 0;
+    let actual = "";
+
+    for (const caracter of interior) {
+        if ("{([".includes(caracter)) {
+            profundidad += 1;
+        }
+
+        if ("})]".includes(caracter)) {
+            profundidad -= 1;
+        }
+
+        if (caracter === "," && profundidad === 0) {
+            partes.push(actual.trim());
+            actual = "";
+            continue;
+        }
+
+        actual += caracter;
+    }
+
+    partes.push(actual.trim());
+
+    return partes.filter(parte => parte !== "");
+}
+
 const OPERADORES = new Set(["<", ">", "≤", "≥", "="]);
 
 /**

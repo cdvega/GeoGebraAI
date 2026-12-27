@@ -134,3 +134,62 @@ test("una respuesta sin paréntesis en el conjunto cae a texto plano", () => {
 
     assert.deepEqual(lineas, ["Dominio: x ∈ ℕ"]);
 });
+
+/** Informe de un dominio periódico: `sqrt(sen(x))` con periodo 2π. */
+function informeConVuelta(periodo) {
+    return {
+        estado: "resuelto",
+        condiciones: ["0 ≤ x ≤ π"],
+        exclusiones: [],
+        sinResolver: [],
+        conjunto: "[0, π]",
+        periodica: true,
+        vuelta: {
+            periodo,
+            condiciones: ["0 ≤ x ≤ π"],
+            estructura: {
+                tipo: "intervalos",
+                intervalos: [{
+                    punto: null,
+                    inferior: { valor: "0", incluido: true },
+                    superior: { valor: "π", incluido: true }
+                }],
+                exclusiones: []
+            }
+        }
+    };
+}
+
+test("dominio periódico: cabecera «Dominio en [0, 2π]» y la vuelta indentada", () => {
+    const lineas = lineasDeDominio(informeConVuelta("2 π"));
+
+    assert.deepEqual(lineas, [
+        {
+            latex: "\\text{Dominio en } \\left[0, 2\\,\\pi\\right]\\text{:}",
+            texto: "Dominio en [0, 2 π]:"
+        },
+        {
+            latex: "\\left[0, \\pi\\right]",
+            texto: "[0, π]",
+            // Indentada bajo la cabecera; sin `dominio`: no se resalta sobre
+            // el eje X porque el dominio se repite en cada vuelta.
+            sangria: true
+        },
+        "El dominio se repite en cada vuelta de periodo 2 π."
+    ]);
+});
+
+test("dominio periódico: si la vuelta no se puede escribir en intervalos, cae a las condiciones", () => {
+    const informe = informeConVuelta("2 π");
+
+    informe.vuelta.estructura = null;
+
+    assert.deepEqual(lineasDeDominio(informe), [
+        {
+            latex: "\\text{Dominio en } \\left[0, 2\\,\\pi\\right]\\text{:}",
+            texto: "Dominio en [0, 2 π]:"
+        },
+        { texto: "0 ≤ x ≤ π", sangria: true },
+        "El dominio se repite en cada vuelta de periodo 2 π."
+    ]);
+});

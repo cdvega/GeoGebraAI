@@ -57,6 +57,50 @@ test("la tangente se traduce como exclusión del coseno", () => {
     );
 });
 
+test("un denominador trigonométrico se traduce como exclusión con la ecuación", () => {
+    // `Solve((sin(x)) ≠ 0, x)` se acota a un solo periodo (README § 6.3): la
+    // restricción se pregunta por la ecuación para obtener la familia `k π`.
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("x/sen(x)")),
+        { clase: "exclusion", condiciones: ["(sin(x)) = 0"] }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("1/tan(x)")),
+        { clase: "exclusion", condiciones: ["(tan(x)) = 0"] }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("1/(1+sen(x))")),
+        { clase: "exclusion", condiciones: ["(1 + sin(x)) = 0"] }
+    );
+
+    // Si la x aparece también fuera de la trigonométrica, no se cambia nada.
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("1/(x+sen(x))")),
+        { clase: "inclusion", condiciones: ["(x + sin(x)) ≠ 0"] }
+    );
+});
+
+test("una inecuación trigonométrica se marca como periódica", () => {
+    // El CAS la resuelve dentro de un solo periodo: el dominio es una vuelta.
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("sqrt(sen(x))")),
+        { clase: "inclusion", condiciones: ["(sin(x)) ≥ 0"], periodica: true }
+    );
+
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("ln(sen(x))")),
+        { clase: "inclusion", condiciones: ["(sin(x)) > 0"], periodica: true }
+    );
+
+    // Una inecuación que no es trigonométrica no lleva la marca.
+    assert.deepEqual(
+        traducirRestriccion(restriccionDe("sqrt(x)")),
+        { clase: "inclusion", condiciones: ["(x) ≥ 0"] }
+    );
+});
+
 test("la exclusión usa la misma unidad angular que el dibujo", () => {
     assert.deepEqual(
         traducirRestriccion(restriccionDe("tan(x)"), { unidadAngular: GRADOS }),
@@ -183,6 +227,174 @@ test("la tangente se resuelve como exclusión", () => {
     assert.deepEqual(informe.condiciones, []);
     assert.deepEqual(informe.exclusiones, ["1 / 2 π + k_{1} π"]);
     assert.equal(informe.conjunto, "ℝ - {1 / 2 π + k_{1} π}");
+});
+
+test("1/tan(x): el dominio excluye los ceros de tan y los del coseno", () => {
+    const consultas = [];
+    const api = {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            consultas.push(entrada);
+
+            return {
+                "Solve((tan(x)) = 0, x)": "{x = k_{1} π}",
+                "Solve(cos(x) = 0, x)": "{x = k_{1} π + 1 / 2 π}"
+            }[entrada] ?? "?";
+        }
+    };
+
+    const informe = analizarDominio(api, crearFuncionNormal("1/tan(x)"));
+
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, []);
+    assert.deepEqual(informe.exclusiones, ["k_{1} π", "1 / 2 π + k_{1} π"]);
+    assert.deepEqual(informe.condicionesExcluidas, ["(tan(x)) = 0", "cos(x) = 0"]);
+    assert.equal(informe.conjunto, "ℝ - {k_{1} π, 1 / 2 π + k_{1} π}");
+    assert.deepEqual(consultas, [
+        "Solve((tan(x)) = 0, x)",
+        "Solve(cos(x) = 0, x)"
+    ]);
+});
+
+test("x/sen(x): el dominio es ℝ menos la familia de ceros del seno", () => {
+    const api = apiQueResponde({
+        "Solve((sin(x)) = 0, x)": "{x = k_{1} π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("x/sen(x)"));
+
+    assert.equal(informe.estado, "resuelto");
+    assert.deepEqual(informe.condiciones, []);
+    assert.deepEqual(informe.exclusiones, ["k_{1} π"]);
+    assert.equal(informe.conjunto, "ℝ - {k_{1} π}");
+});
+
+test("sqrt(sen(x)): la vuelta es [0, π] aunque el CAS acote con desigualdades estrictas", () => {
+    // El CAS devuelve `{x < π}` (la inecuación acotada a un periodo, en
+    // estricto); la pertenencia de las cotas se pregunta con la condición
+    // original: 0 y π son ceros del seno y sí están en el dominio.
+    const api = apiQueResponde({
+        "Solve(((sin(x)) ≥ 0), x)": "{x < π}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 < x < π}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = 0), x)": "{x = 0}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = π), x)": "{x = π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(sen(x))"), {
+        informePeriodo: { estado: "ok", periodo: "2 π" }
+    });
+
+    assert.equal(informe.estado, "resuelto");
+    assert.equal(informe.periodica, true);
+    assert.equal(informe.vuelta.periodo, "2 π");
+    assert.deepEqual(informe.vuelta.condiciones, ["0 ≤ x ≤ π"]);
+    assert.deepEqual(informe.vuelta.estructura.intervalos, [{
+        punto: null,
+        inferior: { valor: "0", incluido: true },
+        superior: { valor: "π", incluido: true }
+    }]);
+});
+
+test("sqrt(sen(x)): si el CAS ya da las cotas incluidas, la vuelta es la misma", () => {
+    const api = apiQueResponde({
+        "Solve(((sin(x)) ≥ 0), x)": "{0 ≤ x ≤ π}",
+        "Solve((0 ≤ x ≤ π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 ≤ x ≤ π}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = 0), x)": "{x = 0}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = π), x)": "{x = π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(sen(x))"), {
+        informePeriodo: { estado: "ok", periodo: "2 π" }
+    });
+
+    assert.deepEqual(informe.vuelta.condiciones, ["0 ≤ x ≤ π"]);
+});
+
+test("sin periodo verificado no se inventa la vuelta del dominio", () => {
+    const api = apiQueResponde({
+        "Solve(((sin(x)) ≥ 0), x)": "{0 ≤ x ≤ π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(sen(x))"));
+
+    assert.equal(informe.periodica, true);
+    assert.equal(informe.vuelta, undefined);
+});
+
+test("ln(sen(x)): la vuelta es (0, π): ni 0 ni π cumplen `sin(x) > 0`", () => {
+    // El CAS devuelve `{x < π}`; la pertenencia de las cotas dice que ni 0 ni
+    // π están en el dominio (`sin(x) > 0` no se cumple en ellos).
+    const api = apiQueResponde({
+        "Solve(((sin(x)) > 0), x)": "{x < π}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 < x < π}",
+        "Solve(((sin(x)) > 0) ∧ (x = 0), x)": "{}",
+        "Solve(((sin(x)) > 0) ∧ (x = π), x)": "{}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("ln(sen(x))"), {
+        informePeriodo: { estado: "ok", periodo: "2 π" }
+    });
+
+    assert.deepEqual(informe.vuelta.condiciones, ["0 < x < π"]);
+});
+
+test("1/sqrt(sen(x)): la exclusión en los ceros del seno abre las cotas: (0, π)", () => {
+    // El seno no es negativo (la inecuación lo admitiría) pero el denominador
+    // se anula en kπ: la exclusión saca 0 y π del dominio.
+    const api = apiQueResponde({
+        "Solve(((sin(x)) ≥ 0), x)": "{x < π}",
+        "Solve(((sqrt(sin(x))) = 0), x)": "{x = k_{1} π}",
+        "Solve(((sqrt(sin(x))) = 0) ∧ (0 < x < 2 π), x)": "{x = π}",
+        "Solve((0 < x < π) ∧ (0 ≤ x ≤ 2 π), x)": "{0 < x < π}",
+        "Solve((0 < x < π) ∧ (x = π), x)": "{}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = 0), x)": "{x = 0}",
+        "Solve(((sqrt(sin(x))) = 0) ∧ (x = 0), x)": "{x = 0}",
+        "Solve(((sin(x)) ≥ 0) ∧ (x = π), x)": "{x = π}",
+        "Solve(((sqrt(sin(x))) = 0) ∧ (x = π), x)": "{x = π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("1/sqrt(sen(x))"), {
+        informePeriodo: { estado: "ok", periodo: "2 π" }
+    });
+
+    assert.equal(informe.periodica, true);
+    assert.deepEqual(informe.vuelta.condiciones, ["0 < x < π"]);
+});
+
+test("sqrt(tan(x)): la vuelta [0, π/2) lleva el polo de la familia en el borde", () => {
+    const api = apiQueResponde({
+        "Solve(((tan(x)) ≥ 0), x)": "{0 ≤ x < 1 / 2 π}",
+        "Solve(cos(x) = 0, x)": "{x = k_{1} π + 1 / 2 π}",
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "Solve((0 ≤ x < 1 / 2 π) ∧ (0 ≤ x ≤ π), x)": "{0 ≤ x < 1 / 2 π}",
+        "Solve((0 ≤ x < 1 / 2 π) ∧ (x = 1 / 2 π), x)": "{}",
+        "Solve(((tan(x)) ≥ 0) ∧ (x = 0), x)": "{x = 0}",
+        "Solve((cos(x) = 0) ∧ (x = 0), x)": "{}",
+        "Solve(((tan(x)) ≥ 0) ∧ (x = 1 / 2 π), x)": "{}",
+        "Solve((cos(x) = 0) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("sqrt(tan(x))"), {
+        informePeriodo: { estado: "ok", periodo: "π" }
+    });
+
+    assert.equal(informe.periodica, true);
+    assert.deepEqual(informe.vuelta.condiciones, ["0 ≤ x < 1 / 2 π"]);
+});
+
+test("asin(sen(x)): la inecuación tautológica da ℝ y no lleva vuelta", () => {
+    const api = apiQueResponde({
+        "Solve(((sin(x)) ≥ -1) ∧ ((sin(x)) ≤ 1), x)": "{x = x}"
+    });
+
+    const informe = analizarDominio(api, crearFuncionNormal("asin(sen(x))"), {
+        informePeriodo: { estado: "ok", periodo: "2 π" }
+    });
+
+    assert.equal(informe.estado, "resuelto");
+    assert.equal(informe.periodica, true);
+    assert.equal(informe.conjunto, "ℝ");
+    assert.equal(informe.vuelta, undefined);
 });
 
 test("una restricción imposible da dominio vacío sin consultar", () => {

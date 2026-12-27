@@ -22,7 +22,7 @@
 import { consultarCAS, tieneCAS } from "../geogebra/cas.js";
 import { estructurarConjunto } from "./conjuntos.js";
 import { interpretarResultado, mismoResultado } from "./limites.js";
-import { polosDeUnaVuelta } from "./recorrido.js";
+import { polosDeUnaVuelta } from "./vuelta.js";
 
 function nombreDeFuncion(id) {
     return `f_${id}`;

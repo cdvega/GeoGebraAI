@@ -17,66 +17,19 @@ import { RADIANES } from "../geogebra/unidadAngular.js";
 import { condicionesDeIntervalo, traducirRestriccion } from "./condiciones.js";
 import {
     condicionDeIntervalo,
+    estructurarConjunto,
     formatearConjunto,
     interpretarCondicion,
+    normalizarConjunto,
+    recortarALaVuelta,
     valorDeSolucion
 } from "./conjuntos.js";
 import { numeroDeTexto } from "./limites.js";
+import { condicionesDeLaVuelta } from "./vuelta.js";
 
-/**
- * Convierte el conjunto devuelto por el CAS en una lista de condiciones.
- *
- *   "{0 ≤ x < 1, x > 1}" → ["0 ≤ x < 1", "x > 1"]
- *   "{}"                 → []      (conjunto vacío)
- *   "" o "?"             → null    (sin resultado)
- *
- * Solo se quitan las llaves exteriores: k_{1} también usa llaves.
- */
-export function normalizarConjunto(texto) {
-    if (typeof texto !== "string") {
-        return null;
-    }
-
-    const limpio = texto.trim();
-
-    if (limpio === "" || limpio === "?") {
-        return null;
-    }
-
-    const interior = limpio.startsWith("{") && limpio.endsWith("}")
-        ? limpio.slice(1, -1).trim()
-        : limpio;
-
-    if (interior === "") {
-        return [];
-    }
-
-    const partes = [];
-    let profundidad = 0;
-    let actual = "";
-
-    for (const caracter of interior) {
-        if ("{([".includes(caracter)) {
-            profundidad += 1;
-        }
-
-        if ("})]".includes(caracter)) {
-            profundidad -= 1;
-        }
-
-        if (caracter === "," && profundidad === 0) {
-            partes.push(actual.trim());
-            actual = "";
-            continue;
-        }
-
-        actual += caracter;
-    }
-
-    partes.push(actual.trim());
-
-    return partes.filter(parte => parte !== "");
-}
+// `normalizarConjunto` vive en `conjuntos.js`; se reexporta para no romper a
+// quien la importaba de aquí.
+export { normalizarConjunto };
 
 function consultaInclusiones(condiciones) {
     const unidas = condiciones.map(condicion => `(${condicion})`).join(" ∧ ");
@@ -141,16 +94,19 @@ function clasificar(restricciones, unidadAngular, informe, api) {
     );
 
     const imposibleParametro = evaluarCondicionesDeParametro(api, traducciones, informe);
+    const inclusiones = traducciones.filter(traduccion => traduccion.clase === "inclusion");
 
     return {
         imposible: traducciones.some(traduccion => traduccion.clase === "imposible")
             || imposibleParametro,
-        inclusiones: traducciones
-            .filter(traduccion => traduccion.clase === "inclusion")
-            .flatMap(traduccion => traduccion.condiciones),
+        inclusiones: inclusiones.flatMap(traduccion => traduccion.condiciones),
         exclusiones: traducciones
             .filter(traduccion => traduccion.clase === "exclusion")
-            .flatMap(traduccion => traduccion.condiciones)
+            .flatMap(traduccion => traduccion.condiciones),
+        // Todas las inclusiones vienen de inecuaciones trigonométricas, que el
+        // CAS resuelve dentro de un solo periodo: el dominio es una vuelta.
+        periodica: inclusiones.length > 0
+            && inclusiones.every(traduccion => traduccion.periodica === true)
     };
 }
 
@@ -294,7 +250,163 @@ function analizarGrupos(api, grupos, exclusiones, informe) {
     return informe;
 }
 
-function analizarNormal(api, modelo, unidadAngular) {
+/**
+ * ¿Pertenece el punto al dominio? Cumple **todas** las inclusiones originales
+ * (`Solve((<cond1>) ∧ (<cond2>) … ∧ (x = punto), x)` no vacío) y no lo anula
+ * ninguna exclusión (`Solve((<exclusión>) ∧ (x = punto), x)` vacío).
+ *
+ * Devuelve true o false y null si el CAS no responde a alguna consulta.
+ */
+function puntoEnElDominio(api, inclusiones, exclusiones, punto) {
+    const conjuncion = inclusiones.map(condicion => `(${condicion})`).join(" ∧ ");
+    const dentro = consultarCAS(api, `Solve(${conjuncion} ∧ (x = ${punto}), x)`);
+    const conjuntoDentro = dentro.estado === "ok"
+        ? normalizarConjunto(dentro.valor)
+        : null;
+
+    if (conjuntoDentro === null) {
+        return null;
+    }
+
+    if (conjuntoDentro.length === 0) {
+        return false;
+    }
+
+    for (const exclusion of exclusiones) {
+        const fuera = consultarCAS(api, `Solve((${exclusion}) ∧ (x = ${punto}), x)`);
+        const conjuntoFuera = fuera.estado === "ok"
+            ? normalizarConjunto(fuera.valor)
+            : null;
+
+        if (conjuntoFuera === null) {
+            return null;
+        }
+
+        if (conjuntoFuera.length > 0) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Ajusta la inclusión de las cotas de las piezas de la vuelta preguntando al
+ * CAS si cada cota pertenece al dominio (`puntoEnElDominio`).
+ *
+ * El CAS escribe las inecuaciones acotadas a un periodo con desigualdades
+ * estrictas (`sin(x) ≥ 0` → `{x < π}`), así que sus cotas no dicen si el punto
+ * entra: `sqrt(sen(x))` está definida en 0 y en π, y `ln(sen(x))` no está en
+ * ninguno de los dos. La consulta con las condiciones originales lo decide;
+ * si el CAS no responde, la cota se queda como está.
+ */
+function ajustarCotas(api, piezas, inclusiones, exclusiones) {
+    const membresia = new Map();
+
+    const enElDominio = valor => {
+        if (!membresia.has(valor)) {
+            membresia.set(
+                valor,
+                puntoEnElDominio(api, inclusiones, exclusiones, valor)
+            );
+        }
+
+        return membresia.get(valor);
+    };
+
+    const ajustar = cota => {
+        if (cota === null) {
+            return null;
+        }
+
+        const dentro = enElDominio(cota.valor);
+
+        return dentro === null ? cota : { ...cota, incluido: dentro };
+    };
+
+    return piezas.map(pieza => {
+        const intervalo = interpretarCondicion(pieza);
+
+        if (intervalo === null
+            || intervalo.punto
+            || (intervalo.inferior === null && intervalo.superior === null)) {
+            return pieza;
+        }
+
+        return condicionDeIntervalo(
+            ajustar(intervalo.inferior),
+            ajustar(intervalo.superior)
+        );
+    });
+}
+
+/**
+ * Anota la vuelta del dominio de una función periódica cuyas inclusiones son
+ * inecuaciones trigonométricas: el CAS las resuelve **dentro de un solo
+ * periodo**, así que las condiciones son las de la vuelta `[0, T]`.
+ *
+ * Con el periodo verificado se trocean con `condicionesDeLaVuelta` (que corta
+ * en los polos en familia), se ajustan las cotas con las condiciones originales
+ * (`ajustarCotas`) y se guarda `informe.vuelta` para que el panel la presente
+ * como tal. Si no hay periodo, o el dominio es toda la recta, o el troceo
+ * falla, no se anota nada: el dominio se presenta como llega y nunca se
+ * inventa una vuelta.
+ */
+function anotarVuelta(api, informe, informePeriodo, inclusiones) {
+    const periodo = informePeriodo?.estado === "ok" ? informePeriodo.periodo : null;
+
+    if (periodo === null || informe.condiciones.length === 0) {
+        return;
+    }
+
+    // Toda la recta (una inecuación tautológica, como `asin(sen(x))`) no
+    // necesita vuelta: ℝ es ℝ.
+    const estructura = estructurarConjunto(informe.condiciones, informe.exclusiones);
+
+    if (estructura !== null
+        && estructura.tipo === "recta"
+        && estructura.exclusiones.length === 0) {
+        return;
+    }
+
+    // Las semirrectas del CAS (`x < π` en un periodo) son los trozos que tocan
+    // el borde de la vuelta: se recortan con 0 y T en abierto
+    // (`recortarALaVuelta`), como la monotonía y la curvatura. La inclusión de
+    // cada cota la decide después `ajustarCotas`.
+    const recortadas = recortarALaVuelta(informe.condiciones, periodo);
+
+    if (recortadas === null) {
+        return;
+    }
+
+    const auxiliar = { advertencias: [], sinResolver: [] };
+    const piezas = condicionesDeLaVuelta(
+        api,
+        { ...informe, condiciones: recortadas },
+        periodo,
+        auxiliar
+    );
+
+    if (piezas === null || piezas.length === 0) {
+        return;
+    }
+
+    const condiciones = ajustarCotas(
+        api,
+        piezas,
+        inclusiones,
+        informe.condicionesExcluidas ?? []
+    );
+    const deVuelta = estructurarConjunto(condiciones);
+
+    if (deVuelta === null) {
+        return;
+    }
+
+    informe.vuelta = { periodo, condiciones, estructura: deVuelta };
+}
+
+function analizarNormal(api, modelo, unidadAngular, informePeriodo) {
     const informe = informeVacio();
     const clasificacion = clasificar(
         modelo.dominio?.restricciones,
@@ -313,8 +425,14 @@ function analizarNormal(api, modelo, unidadAngular) {
     const grupos = clasificacion.inclusiones.length > 0
         ? [clasificacion.inclusiones]
         : [];
+    const resultado = analizarGrupos(api, grupos, clasificacion.exclusiones, informe);
 
-    return analizarGrupos(api, grupos, clasificacion.exclusiones, informe);
+    if (clasificacion.periodica) {
+        resultado.periodica = true;
+        anotarVuelta(api, resultado, informePeriodo, clasificacion.inclusiones);
+    }
+
+    return resultado;
 }
 
 function analizarTramos(api, modelo, unidadAngular) {
@@ -369,11 +487,21 @@ function analizarTramos(api, modelo, unidadAngular) {
  *   · exclusiones  → valores excluidos, sin el «x =» inicial
  *   · condicionesExcluidas → condiciones que produjeron esas exclusiones
  *                    (`cos(x) = 0`), que usa el recorrido de las periódicas
+ *   · periodica    → true si todas las inclusiones son inecuaciones
+ *                    trigonométricas (el CAS las resuelve dentro de un periodo)
+ *   · vuelta       → { periodo, condiciones, estructura } de la vuelta `(0, T)`
+ *                    cuando el dominio es periódico y hay periodo verificado
  *   · sinResolver  → condiciones que el CAS no ha resuelto
  *   · notas        → condiciones sobre parámetros y avisos de tramos
  *   · advertencias → fallos concretos de las consultas
+ *
+ * El periodo (`informePeriodo`) solo se usa para anotar la vuelta del dominio
+ * periódico; no cambia las condiciones, que siguen siendo las del CAS.
  */
-export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) {
+export function analizarDominio(api, modelo, {
+    unidadAngular = RADIANES,
+    informePeriodo = null
+} = {}) {
     if (!modelo) {
         const informe = informeVacio();
 
@@ -386,7 +514,7 @@ export function analizarDominio(api, modelo, { unidadAngular = RADIANES } = {}) 
     }
 
     return modelo.tipo === "normal"
-        ? analizarNormal(api, modelo, unidadAngular)
+        ? analizarNormal(api, modelo, unidadAngular, informePeriodo)
         : analizarTramos(api, modelo, unidadAngular);
 }
 

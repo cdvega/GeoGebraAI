@@ -485,6 +485,33 @@ test("1/sen(x): la vuelta recortada da (-∞, -1] ∪ [1, +∞)", () => {
     assert.equal(informe.conjunto, "(-∞, -1] ∪ [1, +∞)");
 });
 
+test("1/sen(x) con el dominio en familia (ℝ - {k π}): la vuelta da (-∞, -1] ∪ [1, +∞)", () => {
+    // Dominio nuevo (Etapa 1): sin condiciones, con la exclusión en familia y
+    // su ecuación en `condicionesExcluidas`; el polo de la vuelta sale de ella.
+    const api = apiQueResponde({
+        "Solve(((sin(x)) = 0) ∧ (0 < x < 2 π), x)": "{x = π}",
+        "Solve((0 ≤ x ≤ 2 π) ∧ (x = π), x)": "{x = π}",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, π)": "∞",
+        "Extremum(f_1, (0), (π))": "{(1 / 2 π, 1)}",
+        "LimitAbove(f_1, π)": "-∞",
+        "LimitBelow(f_1, 2 π)": "-∞",
+        "Extremum(f_1, (π), (2 π))": "{(3 / 2 π, -1)}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("1/sen(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("2 π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "(-∞, -1] ∪ [1, +∞)");
+});
+
 test("cos(x)/sen(x): la vuelta recortada da ℝ", () => {
     const api = apiQueResponde({
         "Solve((x < 0) ∧ (0 ≤ x ≤ 2 π), x)": "{}",
@@ -577,11 +604,14 @@ test("no se resta el polo con ≠ dentro de Solve (Giac pierde el trozo izquierd
     assert.equal(informe.conjunto, "ℝ");
 });
 
-test("1/tan(x) con el dominio que devuelve el CAS (x < π / 2 y x > π / 2)", () => {
+test("1/tan(x) con un dominio de condiciones acotadas a un periodo (cota escrita π / 2)", () => {
     // El CAS resuelve `Solve(((tan(x)) ≠ 0), x)` como `{π / 2 > x, x > π / 2}`:
-    // las piezas tienen la cota escrita `π / 2`, que es el mismo número que el
-    // polo `1 / 2 π`. Se comprueba que la cota se reconoce (Simplify = 0) y que
-    // el límite se pide con la forma del polo, ya verificada en el applet.
+    // esa forma ya no llega del dominio (desde la Etapa 1 la restricción se
+    // pregunta con la ecuación), pero las condiciones trigonométricas acotadas
+    // a un periodo siguen escribiendo la cota como `π / 2`, que es el mismo
+    // número que el polo `1 / 2 π`. Se comprueba que la cota se reconoce
+    // (Simplify = 0) y que el límite se pide con la forma del polo, ya
+    // verificada en el applet.
     const api = apiQueResponde({
         "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
         "Solve((x < π / 2) ∧ (0 ≤ x ≤ π), x)": "{0 ≤ x < π / 2}",
@@ -600,6 +630,32 @@ test("1/tan(x) con el dominio que devuelve el CAS (x < π / 2 y x > π / 2)", ()
             condiciones: ["π / 2 > x", "x > π / 2"],
             exclusiones: ["1 / 2 π + k_{1} π"],
             condicionesExcluidas: ["cos(x) = 0"]
+        }),
+        informeExtremos: extremos([]),
+        informePeriodo: periodo("π")
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "ℝ - {0}");
+});
+
+test("1/tan(x) con el dominio en familias (kπ y π/2 + kπ): la vuelta da ℝ - {0}", () => {
+    const api = apiQueResponde({
+        "Solve(((tan(x)) = 0) ∧ (0 < x < π), x)": "{}",
+        "Solve((cos(x) = 0) ∧ (0 < x < π), x)": "{x = 1 / 2 π}",
+        "Solve((0 ≤ x ≤ π) ∧ (x = 1 / 2 π), x)": "{x = 1 / 2 π}",
+        "LimitAbove(f_1, 0)": "∞",
+        "LimitBelow(f_1, 1 / 2 π)": "0",
+        "Extremum(f_1, (0), (1 / 2 π))": "{}",
+        "LimitAbove(f_1, 1 / 2 π)": "0",
+        "LimitBelow(f_1, π)": "-∞",
+        "Extremum(f_1, (1 / 2 π), (π))": "{}"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("1/tan(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π", "1 / 2 π + k_{1} π"],
+            condicionesExcluidas: ["(tan(x)) = 0", "cos(x) = 0"]
         }),
         informeExtremos: extremos([]),
         informePeriodo: periodo("π")

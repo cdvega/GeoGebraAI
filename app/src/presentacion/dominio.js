@@ -15,9 +15,9 @@
  * renderizador de KaTeX vive en `app.js`; este módulo no depende del DOM.
  */
 
-import { estructurarConjunto } from "../analisis/conjuntos.js";
-import { latexDeConjunto } from "./latexConjunto.js";
-import { contieneFamilias } from "./lineas.js";
+import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
+import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
+import { conSangria, contieneFamilias } from "./lineas.js";
 
 function lineaConjunto(latex, texto, estructura = null) {
     const linea = {
@@ -35,6 +35,38 @@ function lineasSinResolver(sinResolver) {
     return sinResolver.length > 0
         ? [`Sin resolver: ${sinResolver.join("; ")}`]
         : [];
+}
+
+/**
+ * Dominio de una función periódica cuyas inecuaciones trigonométricas el CAS
+ * resuelve dentro de un solo periodo: se presenta como la vuelta analizada
+ * (cabecera `Dominio en [0, 2π]:` y, indentado debajo, el conjunto de esa
+ * vuelta), igual que la monotonía y la curvatura, con el aviso de que el
+ * dominio se repite. La ventana de la vuelta va **cerrada** (`0 ≤ x ≤ T` es la
+ * que se interseca con el CAS) porque el 0 puede pertenecer al dominio
+ * (`sqrt(sen(x))` está definida en 0). No lleva `dominio`: al repetirse no se
+ * resalta sobre el eje X.
+ */
+function lineasDeVuelta(vuelta) {
+    const periodo = vuelta.periodo;
+    const condiciones = Array.isArray(vuelta.condiciones) ? vuelta.condiciones : [];
+    const texto = formatearConjunto(condiciones);
+
+    const dentro = vuelta.estructura !== null && texto !== null
+        ? {
+            latex: latexDeConjunto(vuelta.estructura),
+            texto
+        }
+        : condiciones.join("  o  ");
+
+    return [
+        {
+            latex: `\\text{Dominio en } \\left[0, ${latexDeValorCAS(periodo)}\\right]\\text{:}`,
+            texto: `Dominio en [0, ${periodo}]:`
+        },
+        conSangria(dentro),
+        `El dominio se repite en cada vuelta de periodo ${periodo}.`
+    ];
 }
 
 /**
@@ -69,6 +101,11 @@ export function lineasDeDominio(informe) {
 
         default:
             break;
+    }
+
+    // Dominio periódico: las condiciones del CAS son las de una vuelta.
+    if (informe.vuelta) {
+        return lineasDeVuelta(informe.vuelta);
     }
 
     const condiciones = Array.isArray(informe.condiciones) ? informe.condiciones : [];

@@ -1,5 +1,6 @@
 * Más adelante... funcionamiento en iPad, con y sin teclado externo.
 * Análisis en funciones periódicas: revisar dominios, recorridos, etc.
+    * Recorrido de x/sen(x)
     * Recorrido de sen(1/x)
     * Recorrido de atan(x)
     * Falta agujero en x/sen(x)

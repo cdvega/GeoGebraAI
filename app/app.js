@@ -1532,8 +1532,12 @@ function refrescarAnalisis() {
     ultimosValoresPanel = valores;
 
     try {
+        // El periodo va antes que el dominio: el dominio de una función
+        // periódica se presenta como vuelta y necesita el periodo.
+        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
         const informe = analizarDominio(api, modelo, {
-            unidadAngular: unidadAngularPanel
+            unidadAngular: unidadAngularPanel,
+            informePeriodo: periodo.informe
         });
         const lineasFronteras = lineasDeFronterasSeguras(
             api,
@@ -1548,7 +1552,6 @@ function refrescarAnalisis() {
         );
         const cortes = analizarCortesSeguro(api, modelo);
         const extremos = analizarExtremosSeguro(api, modelo);
-        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngularPanel);
         const lineasMonotonia = lineasDeMonotoniaSeguras(
             api,
             modelo,
@@ -1648,7 +1651,13 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
     }
 
     try {
-        const informe = analizarDominio(api, modelo, { unidadAngular });
+        // El periodo va antes que el dominio: el dominio de una función
+        // periódica se presenta como vuelta y necesita el periodo.
+        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
+        const informe = analizarDominio(api, modelo, {
+            unidadAngular,
+            informePeriodo: periodo.informe
+        });
         const lineasFronteras = lineasDeFronterasSeguras(
             api,
             modelo,
@@ -1662,7 +1671,6 @@ async function analizarFuncionActual(api, modelo, unidadAngular) {
         );
         const cortes = analizarCortesSeguro(api, modelo);
         const extremos = analizarExtremosSeguro(api, modelo);
-        const periodo = analizarPeriodoSeguro(api, modelo, unidadAngular);
         const lineasMonotonia = lineasDeMonotoniaSeguras(
             api,
             modelo,
