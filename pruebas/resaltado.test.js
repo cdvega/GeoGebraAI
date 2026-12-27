@@ -5,6 +5,7 @@ import {
     borrarResaltado,
     resaltarPuntos
 } from "../app/src/geogebra/resaltado.js";
+import { colorFuncion } from "../app/src/geogebra/leyenda.js";
 
 /** Ventana visible por defecto: x ∈ [−4, 4]. */
 const VENTANA_POR_DEFECTO = Object.freeze({
@@ -346,4 +347,36 @@ test("con demasiados puntos de una familia en la ventana no se señala", () => {
     assert.deepEqual(resultado.etiquetas, []);
     assert.equal(resultado.advertencias.length, 1);
     assert.match(resultado.advertencias[0].mensaje, /ventana visible/);
+});
+
+test("una familia sin ordenada puede calcularse con otra función (f_2)", () => {
+    const { api, estado } = apiFalsa({
+        respuestas: {
+            "Simplify((-1) π)": "-π",
+            "Simplify((0) π)": "0",
+            "Simplify((1) π)": "π",
+            "f_2(-π)": "1",
+            "f_2(0)": "1",
+            "f_2(π)": "1"
+        }
+    });
+
+    const resultado = resaltarPuntos(
+        api,
+        [{ x: "k_{1} π", y: null, familia: true }],
+        { nombre: "f_2", color: colorFuncion(1) }
+    );
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.deepEqual(resultado.etiquetas, [
+        "P_resaltado_1", "texto1",
+        "P_resaltado_2", "texto2",
+        "P_resaltado_3", "texto3"
+    ]);
+    assert.ok(estado.consultas.includes("f_2(-π)"));
+    assert.ok(estado.comandos.includes("P_resaltado_1 = (-pi, 1)"));
+    assert.deepEqual(
+        estado.colores.filter(color => color.nombre === "P_resaltado_1"),
+        [{ nombre: "P_resaltado_1", ...colorFuncion(1) }]
+    );
 });

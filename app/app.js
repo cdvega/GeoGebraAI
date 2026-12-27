@@ -47,6 +47,8 @@ import { borrarAnterior, insertarTexto } from "./src/presentacion/insercion.js";
 import { detectarDispositivo } from "./src/dispositivo.js";
 import { leerValores } from "./src/geogebra/deslizadores.js";
 import { lineaParametros } from "./src/presentacion/parametros.js";
+import { colorFuncion } from "./src/geogebra/leyenda.js";
+import { atenuarFunciones } from "./src/escenaFunciones.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -54,6 +56,8 @@ const functionsContainer = document.getElementById("functions-container");
 const countSelector = document.getElementById("function-count");
 const panelAnalisis = document.getElementById("analysis-panel");
 const botonAnalisis = document.getElementById("toggle-analysis");
+const selectorFunciones = document.getElementById("analysis-function-selector");
+const encabezadoPanel = document.querySelector("[data-analysis-heading]");
 
 // --------------------------------------------------
 // DISPOSITIVO
@@ -81,6 +85,9 @@ let functions = [createFunction(1)];
 let appletCreated = false;
 let apiGeoGebra = null;
 let modelosActuales = [];
+
+// Función analizada en el panel (su `id` entre las representadas).
+let idAnalizada = 1;
 
 // Línea del panel cuyo punto está señalado en la gráfica (o null).
 let lineaResaltada = null;
@@ -223,13 +230,6 @@ function renderFunctions() {
                         + Añadir tramo
                     </button>
                 </div>
-
-                ${func.id === 1 ? `
-                    <p class="function-note">
-                        El análisis matemático se calcula sobre la función 1.
-                        Las demás solo se representan.
-                    </p>
-                ` : ""}
 
             </div>
         `;
@@ -1019,8 +1019,9 @@ function construirEscenaActual() {
         console.log("Objetos de la construcción:", objetos);
 
         prepararAnalisisParametros(apiGeoGebra, informe.unidadAngular);
+        atenuarFuncionesAnalizada();
 
-        const analizada = funcionUno();
+        const analizada = funcionAnalizada();
 
         if (analizada) {
             analizarFuncionActual(
@@ -1080,11 +1081,140 @@ function alternarPanelAnalisis(abrir) {
 // --------------------------------------------------
 
 /**
- * La función analizada es siempre f_1. Toda función solicitada tiene
- * expresión, así que f_1 existe si la representación ha llegado hasta aquí.
+ * Función analizada: la elegida en el selector del panel o, si ya no existe
+ * (cambió el número de funciones), la primera. Deja `idAnalizada` apuntando a
+ * la que devuelve, para que los módulos consulten su etiqueta `f_${id}`.
  */
-function funcionUno() {
-    return modelosActuales.find(({ id }) => id === 1) ?? null;
+function funcionAnalizada() {
+    const analizada = modelosActuales.find(({ id }) => id === idAnalizada)
+        ?? modelosActuales[0]
+        ?? null;
+
+    if (analizada) {
+        idAnalizada = analizada.id;
+    }
+
+    return analizada;
+}
+
+/**
+ * Nombre y color con los que señalar en la gráfica la función analizada: el
+ * color es el de su curva en la escena (`colorFuncion` se asigna por posición
+ * del modelo en `modelosActuales`).
+ */
+function colorDeFuncionAnalizada() {
+    const indice = modelosActuales.findIndex(({ id }) => id === idAnalizada);
+
+    return colorFuncion(indice < 0 ? 0 : indice);
+}
+
+/** Opciones de resaltado (`nombre` y `color`) de la función analizada. */
+function opcionesDeResaltado() {
+    return {
+        nombre: `f_${idAnalizada}`,
+        color: colorDeFuncionAnalizada()
+    };
+}
+
+/**
+ * Atenúa las curvas de las funciones que no se analizan y realza la analizada
+ * (su color normal y algo más gruesa). Se llama al construir la escena y al
+ * cambiar de función en el selector.
+ */
+function atenuarFuncionesAnalizada() {
+    if (!apiGeoGebra) {
+        return;
+    }
+
+    const { advertencias } = atenuarFunciones(apiGeoGebra, modelosActuales, idAnalizada);
+
+    if (advertencias.length > 0) {
+        console.warn("Advertencias al atenuar las funciones:", advertencias);
+    }
+}
+
+/** Etiqueta de un botón del selector: `f₁`, `f₂`… (subíndice Unicode). */
+function etiquetaDeFuncion(id) {
+    const subindices = "₀₁₂₃₄₅₆₇₈₉";
+
+    const texto = String(id)
+        .split("")
+        .map(digito => subindices[Number(digito)] ?? digito)
+        .join("");
+
+    return `f${texto}`;
+}
+
+/**
+ * Pinta el selector de función del panel (`f₁`, `f₂`…): solo se muestra si hay
+ * más de una función representada. El botón de la analizada queda seleccionado
+ * y el encabezado del panel la nombra.
+ */
+function renderSelectorFunciones() {
+    if (encabezadoPanel) {
+        encabezadoPanel.textContent = `Análisis de la función ${idAnalizada}`;
+    }
+
+    if (!selectorFunciones) {
+        return;
+    }
+
+    selectorFunciones.innerHTML = "";
+    selectorFunciones.hidden = modelosActuales.length <= 1;
+
+    if (selectorFunciones.hidden) {
+        return;
+    }
+
+    modelosActuales.forEach(({ id }) => {
+        const boton = document.createElement("button");
+
+        boton.type = "button";
+        boton.dataset.funcion = String(id);
+        boton.textContent = etiquetaDeFuncion(id);
+        boton.classList.toggle("selected", id === idAnalizada);
+        boton.setAttribute("aria-pressed", String(id === idAnalizada));
+
+        selectorFunciones.appendChild(boton);
+    });
+}
+
+/**
+ * Cambia la función analizada: limpia el resaltado, re-prepara los parámetros
+ * de la nueva función (sus deslizadores) y vuelve a lanzar su análisis.
+ */
+function seleccionarFuncion(id) {
+    if (!modelosActuales.some(({ id: actual }) => actual === id)) {
+        return;
+    }
+
+    idAnalizada = id;
+    quitarResaltado();
+    renderSelectorFunciones();
+
+    const analizada = funcionAnalizada();
+
+    if (!apiGeoGebra || !analizada) {
+        return;
+    }
+
+    atenuarFuncionesAnalizada();
+    prepararAnalisisParametros(apiGeoGebra, unidadAngularPanel ?? undefined);
+    analizarFuncionActual(apiGeoGebra, analizada.modelo, unidadAngularPanel ?? undefined);
+}
+
+if (selectorFunciones) {
+    selectorFunciones.addEventListener("click", event => {
+        const boton = event.target.closest("button[data-funcion]");
+
+        if (!boton) return;
+
+        const id = Number(boton.dataset.funcion);
+
+        if (id !== idAnalizada) {
+            seleccionarFuncion(id);
+        }
+    });
 }
 
 /**
@@ -1095,7 +1225,7 @@ function funcionUno() {
  * que una reconstrucción no acumula escuchas.
  */
 function prepararAnalisisParametros(api, unidadAngular) {
-    const modelo = funcionUno()?.modelo;
+    const modelo = funcionAnalizada()?.modelo;
 
     generacionAnalisis += 1;
     clearTimeout(temporizadorParametros);
@@ -1182,7 +1312,7 @@ function lineasDeFronterasSeguras(api, modelo, unidadAngular) {
     try {
         const informe = analizarFronteras(api, modelo, {
             unidadAngular,
-            id: 1
+            id: idAnalizada
         });
 
         return lineasDeFronteras(informe);
@@ -1199,7 +1329,7 @@ function lineasDeFronterasSeguras(api, modelo, unidadAngular) {
  */
 function analizarCortesSeguro(api, modelo) {
     try {
-        const informe = analizarCortes(api, modelo, { id: 1 });
+        const informe = analizarCortes(api, modelo, { id: idAnalizada });
 
         return { informe, lineas: lineasDeCortes(informe) };
     } catch (error) {
@@ -1215,7 +1345,7 @@ function analizarCortesSeguro(api, modelo) {
  */
 function analizarExtremosSeguro(api, modelo) {
     try {
-        const informe = analizarExtremos(api, modelo, { id: 1 });
+        const informe = analizarExtremos(api, modelo, { id: idAnalizada });
 
         return { informe, lineas: lineasDeExtremos(informe) };
     } catch (error) {
@@ -1232,7 +1362,7 @@ function analizarExtremosSeguro(api, modelo) {
 function lineasDeMonotoniaSeguras(api, modelo, informeDominio, informePeriodo) {
     try {
         const informe = analizarMonotonia(api, modelo, {
-            id: 1,
+            id: idAnalizada,
             informePeriodo,
             informeDominio
         });
@@ -1252,7 +1382,7 @@ function lineasDeMonotoniaSeguras(api, modelo, informeDominio, informePeriodo) {
 function analizarCurvaturaSeguro(api, modelo, informeDominio, informePeriodo) {
     try {
         const informe = analizarCurvatura(api, modelo, {
-            id: 1,
+            id: idAnalizada,
             informePeriodo,
             informeDominio
         });
@@ -1274,7 +1404,7 @@ function analizarCurvaturaSeguro(api, modelo, informeDominio, informePeriodo) {
 function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos, informePeriodo) {
     try {
         const informe = analizarRecorrido(api, modelo, {
-            id: 1,
+            id: idAnalizada,
             unidadAngular: unidadAngularPanel ?? undefined,
             informeDominio,
             informeExtremos,
@@ -1297,11 +1427,13 @@ function analizarRecorridoSeguro(api, modelo, informeDominio, informeExtremos, i
 function analizarAgujerosActuales(api, modelo, informeDominio, informePeriodo) {
     try {
         const informe = analizarAgujeros(api, modelo, {
-            id: 1,
+            id: idAnalizada,
             informeDominio,
             informePeriodo
         });
-        const dibujo = dibujarAgujeros(api, informe);
+        const dibujo = dibujarAgujeros(api, informe, {
+            color: colorDeFuncionAnalizada()
+        });
 
         if (dibujo.advertencias.length > 0) {
             console.warn("Advertencias al dibujar los agujeros:", dibujo.advertencias);
@@ -1324,7 +1456,7 @@ function analizarAgujerosActuales(api, modelo, informeDominio, informePeriodo) {
  */
 function analizarPeriodoSeguro(api, modelo, unidadAngular) {
     try {
-        const informe = analizarPeriodo(api, modelo, { id: 1, unidadAngular });
+        const informe = analizarPeriodo(api, modelo, { id: idAnalizada, unidadAngular });
 
         return { informe, lineas: lineasDePeriodo(informe) };
     } catch (error) {
@@ -1343,7 +1475,7 @@ function lineasDeAsintotasSeguras(api, modelo, unidadAngular, informeDominio) {
     try {
         const informe = analizarAsintotas(api, modelo, {
             unidadAngular,
-            id: 1,
+            id: idAnalizada,
             informeDominio
         });
         const dibujo = dibujarAsintotas(api, informe);
@@ -1371,7 +1503,7 @@ function lineasDeAsintotasSeguras(api, modelo, unidadAngular, informeDominio) {
  */
 function refrescarAnalisis() {
     const api = apiGeoGebra;
-    const modelo = funcionUno()?.modelo;
+    const modelo = funcionAnalizada()?.modelo;
 
     if (!api || !modelo) return;
 
@@ -1436,7 +1568,7 @@ function refrescarAnalisis() {
                 ...lineasFronteras,
                 ...lineasAsintotas
             ],
-            tituloDeFuncion(modelo)
+            tituloDeFuncion(modelo, idAnalizada)
         );
     } catch (error) {
         console.error("No se pudo actualizar el análisis:", error);
@@ -1446,7 +1578,7 @@ function refrescarAnalisis() {
                 ...lineasDeParametros(valores, faltantes),
                 "Análisis: error al consultar el CAS."
             ],
-            tituloDeFuncion(modelo)
+            tituloDeFuncion(modelo, idAnalizada)
         );
     }
 }
@@ -1463,7 +1595,7 @@ function refrescarAnalisis() {
  * parte afectada, como exige el protocolo de la etapa 3.
  */
 async function analizarFuncionActual(api, modelo, unidadAngular) {
-    const titulo = tituloDeFuncion(modelo);
+    const titulo = tituloDeFuncion(modelo, idAnalizada);
     const { valores, faltantes } = leerValores(api, nombresParametrosPanel);
     const lineasParametros = lineasDeParametros(valores, faltantes);
 
@@ -1591,27 +1723,29 @@ function latexAHtml(latex) {
  * Título del panel: el mismo LaTeX que la leyenda de GeoGebra, con un texto
  * plano de reserva por si KaTeX no está disponible.
  */
-function tituloDeFuncion(modelo) {
+function tituloDeFuncion(modelo, id = 1) {
     if (!modelo) {
         return { latex: "", texto: "" };
     }
 
     return {
-        latex: textoLeyenda(modelo, 1),
-        texto: textoPlanoDeFuncion(modelo)
+        latex: textoLeyenda(modelo, id),
+        texto: textoPlanoDeFuncion(modelo, id)
     };
 }
 
-function textoPlanoDeFuncion(modelo) {
+function textoPlanoDeFuncion(modelo, id = 1) {
+    const nombre = `f_${id}`;
+
     if (modelo.tipo === "normal") {
-        return `f_1(x) = ${modelo.expresion.textoOriginal}`;
+        return `${nombre}(x) = ${modelo.expresion.textoOriginal}`;
     }
 
     const tramos = modelo.tramos
         .map(tramo => tramo.expresion.textoOriginal)
         .join("; ");
 
-    return `f_1(x) = {${tramos}}`;
+    return `${nombre}(x) = {${tramos}}`;
 }
 
 /**
@@ -1672,9 +1806,9 @@ function alPulsarLinea(parrafo, linea) {
     let resultado;
 
     if (tienePuntos) {
-        resultado = resaltarPuntos(apiGeoGebra, linea.puntos);
+        resultado = resaltarPuntos(apiGeoGebra, linea.puntos, opcionesDeResaltado());
     } else if (tieneTramos) {
-        resultado = resaltarTramos(apiGeoGebra, linea.tramos);
+        resultado = resaltarTramos(apiGeoGebra, linea.tramos, opcionesDeResaltado());
     } else if (Array.isArray(linea.asintotas) && linea.asintotas.length > 0) {
         resultado = resaltarAsintotas(apiGeoGebra, linea.asintotas);
     } else if (typeof linea.asintotasFamilia === "string"
@@ -1813,6 +1947,12 @@ function representarConfiguracion() {
     }
 
     modelosActuales = modelos;
+
+    if (!modelosActuales.some(({ id }) => id === idAnalizada)) {
+        idAnalizada = modelosActuales[0]?.id ?? 1;
+    }
+
+    renderSelectorFunciones();
     renderMessages([]);
     showGraph();
 

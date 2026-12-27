@@ -44,6 +44,28 @@ export function colorFuncion(indice) {
 }
 
 /**
+ * Mezcla con blanco de una función atenuada (la que no se analiza en el
+ * panel): 0 = color normal, 1 = blanco. «Levermente»: menos de la mitad.
+ */
+export const MEZCLA_ATENUADA = 0.45;
+
+/** Aclara un color acercando cada canal al blanco (255). */
+export function atenuarColor(color, mezcla = MEZCLA_ATENUADA) {
+    const aclarar = canal => Math.round(canal + (255 - canal) * mezcla);
+
+    return {
+        rojo: aclarar(color.rojo),
+        verde: aclarar(color.verde),
+        azul: aclarar(color.azul)
+    };
+}
+
+/** Color atenuado de la función indicada de la paleta. */
+export function colorFuncionAtenuada(indice, mezcla = MEZCLA_ATENUADA) {
+    return atenuarColor(colorFuncion(indice), mezcla);
+}
+
+/**
  * Redondea los desplazamientos para que los comandos no arrastren ruido de
  * coma flotante (0.35000000000000003).
  */

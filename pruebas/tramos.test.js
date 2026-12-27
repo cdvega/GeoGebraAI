@@ -230,3 +230,17 @@ test("borrarResaltado también elimina los tramos", () => {
     assert.deepEqual(estado.eliminados, ["t_1"]);
 });
 
+test("el tramo se puede señalar sobre otra función, con su color", () => {
+    const { api, estado } = apiFalsa();
+
+    const resultado = resaltarTramos(
+        api,
+        [{ inferior: null, superior: { valor: "1", incluido: false } }],
+        { nombre: "f_2", color: colorFuncion(1) }
+    );
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.ok(estado.comandos.includes("t_1(x) = If(x < (1), f_2(x))"));
+    assert.deepEqual(estado.colores, [{ nombre: "t_1", ...colorFuncion(1) }]);
+});
+

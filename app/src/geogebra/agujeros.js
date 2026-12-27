@@ -198,8 +198,9 @@ export function borrarAgujerosDibujados(api) {
 /**
  * Dibuja los agujeros del informe de `analisis/agujeros.js`.
  */
-export function dibujarAgujeros(api, informe) {
+export function dibujarAgujeros(api, informe, opciones = {}) {
     const advertencias = [];
+    const { color = colorFuncion(0) } = opciones ?? {};
 
     borrarAgujerosDibujados(api);
 
@@ -210,7 +211,6 @@ export function dibujarAgujeros(api, informe) {
     // Las etiquetas llevan un contador corrido (`P_agujero_1`, `P_agujero_2`…)
     // para que los agujeros aislados y los de una familia no choquen.
     const agujeros = Array.isArray(informe.agujeros) ? informe.agujeros : [];
-    const color = colorFuncion(0);
     let contador = 0;
 
     marcadoresPorAgujero = [];

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Descartes</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.css">
-    <link rel="stylesheet" href="./style.css?v=20261224d">
+    <link rel="stylesheet" href="./style.css?v=20261224h">
 </head>
 
 <body>
@@ -185,7 +185,7 @@
 
                 <aside id="analysis-panel" class="analysis-panel">
                     <div class="analysis-panel-header">
-                        <h2>Análisis de la función 1</h2>
+                        <h2 data-analysis-heading>Análisis de la función 1</h2>
 
                         <button
                             type="button"
@@ -199,6 +199,11 @@
                     </div>
 
                     <div id="analysis-panel-body" class="analysis-panel-body">
+                        <div
+                            id="analysis-function-selector"
+                            class="function-selector"
+                            hidden
+                        ></div>
                         <p class="analysis-panel-title" data-analysis-title></p>
                         <div data-analysis-result></div>
                     </div>
@@ -271,7 +276,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/katex.min.js"></script>
     <script src="https://www.geogebra.org/apps/deployggb.js"></script>
-    <script type="module" src="./app.js?v=20261224d"></script>
+    <script type="module" src="./app.js?v=20261224h"></script>
 
 </body>
 

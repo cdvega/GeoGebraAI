@@ -5,7 +5,18 @@ import {
     crearFuncionATrozos,
     crearFuncionNormal
 } from "../app/src/matematicas/index.js";
-import { construirFunciones } from "../app/src/escenaFunciones.js";
+import {
+    construirFunciones,
+    atenuarFunciones,
+    GROSOR_ANALIZADA,
+    GROSOR_ATENUADA
+} from "../app/src/escenaFunciones.js";
+import {
+    atenuarColor,
+    colorFuncion,
+    colorFuncionAtenuada,
+    MEZCLA_ATENUADA
+} from "../app/src/geogebra/leyenda.js";
 import { crearModelos, representarFunciones } from "../app/src/main.js";
 
 /**
@@ -125,6 +136,10 @@ function crearApiFalsa(opciones = {}) {
 
         setColor(etiqueta, rojo, verde, azul) {
             llamadas.push({ metodo: "setColor", etiqueta, color: [rojo, verde, azul] });
+        },
+
+        setLineThickness(etiqueta, grosor) {
+            llamadas.push({ metodo: "setLineThickness", etiqueta, valor: grosor });
         },
 
         setFixed(etiqueta, fijo, seleccionable) {
@@ -645,4 +660,82 @@ test("si falla el estilo del marcador, el punto se conserva", () => {
 
     assert.ok(comandos.includes("P_extremo_1_1_inferior = (0, 0)"));
     assert.ok(informe.advertencias.some(advertencia => advertencia.tipo === "extremos"));
+});
+
+test("atenuarColor aclara los canales sin salirse de 0–255", () => {
+    assert.deepEqual(atenuarColor({ rojo: 0, verde: 255, azul: 100 }), {
+        rojo: Math.round(255 * MEZCLA_ATENUADA),
+        verde: 255,
+        azul: Math.round(100 + 155 * MEZCLA_ATENUADA)
+    });
+    assert.deepEqual(colorFuncionAtenuada(0), atenuarColor(colorFuncion(0)));
+    // Con mezcla 0 el color de la paleta queda intacto.
+    assert.deepEqual(colorFuncionAtenuada(0, 0), colorFuncion(0));
+});
+
+test("atenuarFunciones aclara las no analizadas y engrosa la analizada", () => {
+    const { api, llamadas } = crearApiFalsa();
+
+    const resultado = atenuarFunciones(
+        api,
+        [{ id: 1, modelo: null }, { id: 2, modelo: null }],
+        1
+    );
+
+    assert.deepEqual(resultado.advertencias, []);
+    assert.deepEqual(
+        llamadas.filter(llamada => llamada.metodo === "setColor"),
+        [
+            {
+                metodo: "setColor",
+                etiqueta: "f_1",
+                color: [colorFuncion(0).rojo, colorFuncion(0).verde, colorFuncion(0).azul]
+            },
+            {
+                metodo: "setColor",
+                etiqueta: "f_2",
+                color: [
+                    colorFuncionAtenuada(1).rojo,
+                    colorFuncionAtenuada(1).verde,
+                    colorFuncionAtenuada(1).azul
+                ]
+            }
+        ]
+    );
+    assert.deepEqual(
+        llamadas.filter(llamada => llamada.metodo === "setLineThickness"),
+        [
+            { metodo: "setLineThickness", etiqueta: "f_1", valor: GROSOR_ANALIZADA },
+            { metodo: "setLineThickness", etiqueta: "f_2", valor: GROSOR_ATENUADA }
+        ]
+    );
+});
+
+test("atenuarFunciones sin funciones no hace nada", () => {
+    const { api, llamadas } = crearApiFalsa();
+
+    assert.deepEqual(atenuarFunciones(api, [], 1).advertencias, []);
+    assert.deepEqual(atenuarFunciones(api, null, 1).advertencias, []);
+    assert.deepEqual(llamadas, []);
+});
+
+test("un fallo de estilo al atenuar se devuelve como advertencia", () => {
+    const api = {
+        setColor() {
+            throw new Error("fallo simulado");
+        },
+        setLineThickness() {
+            throw new Error("fallo simulado");
+        }
+    };
+
+    const resultado = atenuarFunciones(
+        api,
+        [{ id: 1, modelo: null }, { id: 2, modelo: null }],
+        2
+    );
+
+    assert.equal(resultado.advertencias.length, 4);
+    assert.match(resultado.advertencias[0].mensaje, /No se pudo colorear/);
+    assert.match(resultado.advertencias[1].mensaje, /No se pudo ajustar el grosor de «f_1»/);
 });

@@ -21,7 +21,8 @@ import { colorear, ejecutar, eliminar } from "./comandos.js";
 import { expresionDe } from "./expresiones.js";
 import { colorFuncion } from "./leyenda.js";
 
-// El análisis es siempre de f_1: las demás funciones solo se representan.
+// Por defecto el tramo engrosa f_1; el panel puede indicar otra función con
+// `opciones.nombre` (función analizada) y `opciones.color` (el de su curva).
 const NOMBRE_FUNCION = "f_1";
 
 // Trazo claramente más grueso que la curva (grosor por defecto del applet).
@@ -98,8 +99,8 @@ function condicionDeTramo(tramo, advertencias) {
  * nada; si falla un comando cosmético, el tramo se conserva y se advierte.
  * Devuelve su etiqueta o null.
  */
-function crearTramo(api, etiqueta, condicion, color, advertencias) {
-    const funcion = `${NOMBRE_FUNCION}(x)`;
+function crearTramo(api, etiqueta, condicion, color, advertencias, nombre = NOMBRE_FUNCION) {
+    const funcion = `${nombre}(x)`;
     const cuerpo = condicion === null ? funcion : `If(${condicion}, ${funcion})`;
 
     // Como las demás funciones de la escena: definición con etiqueta propia.
@@ -176,14 +177,14 @@ export function borrarTramos(api) {
  * advertencias }`. No borra los tramos anteriores: de eso se encarga
  * `resaltarTramos` (`resaltado.js`).
  */
-export function dibujarTramos(api, tramos = []) {
+export function dibujarTramos(api, tramos = [], opciones = {}) {
     const advertencias = [];
+    const { nombre = NOMBRE_FUNCION, color = colorFuncion(0) } = opciones ?? {};
 
     if (!api || !Array.isArray(tramos)) {
         return { etiquetas: [], advertencias };
     }
 
-    const color = colorFuncion(0);
     let contador = 0;
 
     tramos.forEach(tramo => {
@@ -194,7 +195,7 @@ export function dibujarTramos(api, tramos = []) {
         }
 
         contador += 1;
-        crearTramo(api, `t_${contador}`, condicion, color, advertencias);
+        crearTramo(api, `t_${contador}`, condicion, color, advertencias, nombre);
     });
 
     return { etiquetas: [...nombresDibujados], advertencias };

@@ -59,7 +59,8 @@ const TAMANO_PUNTO = 4;
 const TOLERANCIA_VENTANA = 1e-9;
 const MAXIMO_PUNTOS = 60;
 
-// El análisis es siempre de f_1: las familias sin ordenada se completan con f_1(x).
+// Por defecto la función señalada es f_1; el panel puede indicar otra con
+// `opciones.nombre` (función analizada) y `opciones.color` (el de su curva).
 const NOMBRE_FUNCION = "f_1";
 
 let nombresDibujados = [];
@@ -253,12 +254,12 @@ export function borrarResaltado(api) {
  * (preguntado al CAS: la ordenada puede cambiar de un punto a otro, como en
  * los máximos y mínimos de `sen(x)`). Devuelve null si no se puede calcular.
  */
-function textoOrdenada(api, familia, textoX, advertencias) {
+function textoOrdenada(api, familia, textoX, advertencias, nombre = NOMBRE_FUNCION) {
     if (familia.y !== null && familia.y !== undefined) {
         return familia.y;
     }
 
-    const respuesta = consultarCAS(api, `${NOMBRE_FUNCION}(${textoX})`);
+    const respuesta = consultarCAS(api, `${nombre}(${textoX})`);
 
     if (respuesta.estado !== "ok") {
         advertir(advertencias, `No se pudo calcular la ordenada en x = ${textoX}.`);
@@ -283,7 +284,7 @@ function textoOrdenada(api, familia, textoX, advertencias) {
  * calcula para cada punto con `f_1(x)`. Devuelve el contador de etiquetas
  * actualizado.
  */
-function resaltarFamilia(api, familia, contador, color, advertencias) {
+function resaltarFamilia(api, familia, contador, color, advertencias, nombre = NOMBRE_FUNCION) {
     const rango = rangoDeFamilia(api, familia.x, advertencias);
 
     if (rango === null) {
@@ -299,7 +300,7 @@ function resaltarFamilia(api, familia, contador, color, advertencias) {
             continue;
         }
 
-        const textoY = textoOrdenada(api, familia, textoX, advertencias);
+        const textoY = textoOrdenada(api, familia, textoX, advertencias, nombre);
 
         if (textoY === null) {
             continue;
@@ -335,8 +336,9 @@ function resaltarFamilia(api, familia, contador, color, advertencias) {
  * visible. Sustituye el resaltado anterior y devuelve `{ etiquetas,
  * advertencias }`.
  */
-export function resaltarPuntos(api, puntos = []) {
+export function resaltarPuntos(api, puntos = [], opciones = {}) {
     const advertencias = [];
+    const { nombre = NOMBRE_FUNCION, color = colorFuncion(0) } = opciones ?? {};
 
     borrarResaltado(api);
 
@@ -344,12 +346,11 @@ export function resaltarPuntos(api, puntos = []) {
         return { etiquetas: [], advertencias };
     }
 
-    const color = colorFuncion(0);
     let indice = 0;
 
     puntos.forEach(punto => {
         if (punto && punto.familia) {
-            indice = resaltarFamilia(api, punto, indice, color, advertencias);
+            indice = resaltarFamilia(api, punto, indice, color, advertencias, nombre);
             return;
         }
 
@@ -378,10 +379,10 @@ export function resaltarPuntos(api, puntos = []) {
  * Sustituye el resaltado anterior (de puntos o de tramos) y devuelve
  * `{ etiquetas, advertencias }`.
  */
-export function resaltarTramos(api, tramos = []) {
+export function resaltarTramos(api, tramos = [], opciones = {}) {
     borrarResaltado(api);
 
-    return dibujarTramos(api, tramos);
+    return dibujarTramos(api, tramos, opciones);
 }
 
 /**

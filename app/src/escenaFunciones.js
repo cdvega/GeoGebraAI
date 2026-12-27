@@ -18,9 +18,19 @@
 import { colorear, ejecutar, mostrarNombre } from "./geogebra/comandos.js";
 import { crearDeslizadores } from "./geogebra/deslizadores.js";
 import { crearExtremos } from "./geogebra/extremos.js";
-import { colorFuncion, crearLeyenda } from "./geogebra/leyenda.js";
+import {
+    colorFuncion,
+    colorFuncionAtenuada,
+    crearLeyenda
+} from "./geogebra/leyenda.js";
 import { textoFuncion } from "./geogebra/textoGeoGebra.js";
 import { detectarUnidadAngular } from "./geogebra/unidadAngular.js";
+
+// Grosor de la curva analizada (un punto más que las atenuadas, con margen
+// amplio respecto al 9 con el que se engrosa un tramo al pulsar su línea del
+// panel) y grosor normal de las atenuadas.
+export const GROSOR_ANALIZADA = 6;
+export const GROSOR_ATENUADA = 5;
 
 export function parametrosDeModelo(modelo) {
     if (modelo.tipo === "normal") {
@@ -93,5 +103,52 @@ export function construirFunciones(api, funciones) {
         leyenda: leyenda.etiquetas,
         advertencias
     };
+}
+
+/**
+ * Atenúa las funciones que no se analizan en el panel y realza la analizada.
+ *
+ * La analizada conserva su color de la paleta y pasa a `GROSOR_ANALIZADA`; las
+ * demás se aclaran (`colorFuncionAtenuada`) y vuelven a `GROSOR_ATENUADA`. Con
+ * una sola función no hay nada que atenuar. Se puede llamar al cambiar de
+ * función sin reconstruir la escena. Un fallo de estilo se devuelve como
+ * advertencia y no interrumpe el resto.
+ *
+ * @param {object} api        API de GeoGebra.
+ * @param {Array}  funciones  Lista de { id, modelo }, en el orden de la paleta.
+ * @param {number} idAnalizada Id de la función analizada.
+ */
+export function atenuarFunciones(api, funciones, idAnalizada) {
+    const advertencias = [];
+    const lista = Array.isArray(funciones) ? funciones : [];
+
+    lista.forEach(({ id }, indice) => {
+        const etiqueta = `f_${id}`;
+        const analizada = id === idAnalizada;
+
+        try {
+            colorear(
+                api,
+                etiqueta,
+                analizada ? colorFuncion(indice) : colorFuncionAtenuada(indice)
+            );
+        } catch (error) {
+            advertencias.push({ tipo: "funciones", mensaje: error.message });
+        }
+
+        try {
+            api.setLineThickness(
+                etiqueta,
+                analizada ? GROSOR_ANALIZADA : GROSOR_ATENUADA
+            );
+        } catch (error) {
+            advertencias.push({
+                tipo: "funciones",
+                mensaje: `No se pudo ajustar el grosor de «${etiqueta}»: ${error.message}`
+            });
+        }
+    });
+
+    return { advertencias };
 }
 

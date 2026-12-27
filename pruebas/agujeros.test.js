@@ -396,3 +396,17 @@ test("al redibujar se olvida el destacado anterior", () => {
 
     assert.deepEqual(estado.comandos, []);
 });
+
+test("los marcadores pueden llevar el color de otra función", () => {
+    const { api, estado } = apiDibujo();
+
+    dibujarAgujeros(api, { agujeros: [{ x: "1", y: "2" }] }, {
+        color: { rojo: 245, verde: 124, azul: 0 }
+    });
+
+    // El fondo sigue blanco; el círculo hueco usa el color indicado.
+    assert.ok(estado.colores.some(color => color.nombre === "P_agujero_1"
+        && color.rojo === 245 && color.verde === 124 && color.azul === 0));
+    assert.ok(estado.colores.some(color => color.nombre === "P_agujero_1_fondo"
+        && color.rojo === 255 && color.verde === 255 && color.azul === 255));
+});

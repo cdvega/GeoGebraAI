@@ -364,17 +364,6 @@ html.con-paleta .paleta-matematica {
     padding: 20px;
 }
 
-.function-note {
-    margin: 16px 0 0;
-    padding: 9px 11px;
-    border-left: 3px solid #2563a6;
-    border-radius: 4px;
-    background: #f1f6fc;
-    font-size: 12px;
-    line-height: 1.5;
-    color: #4b5563;
-}
-
 .field-label {
     display: block;
     margin-bottom: 8px;
@@ -574,6 +563,35 @@ html.con-paleta .paleta-matematica {
     line-height: 1.6;
     color: #1f2933;
     overflow-x: auto;
+}
+
+/* Selector de la función que se analiza (`f₁`, `f₂`…): solo aparece con más de
+   una función representada. */
+.function-selector {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+}
+
+.function-selector[hidden] {
+    display: none;
+}
+
+.function-selector button {
+    min-width: 36px;
+    height: 30px;
+    border: 1px solid #ccd3dc;
+    border-radius: 5px;
+    background: white;
+    color: #263445;
+    font-size: 13px;
+}
+
+.function-selector button.selected {
+    background: #263445;
+    color: white;
+    border-color: #263445;
 }
 
 /* Oculta el applet mientras se enciende el CAS: evita el parpadeo de la vista
