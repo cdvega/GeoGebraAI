@@ -49,6 +49,10 @@ import { leerValores } from "./src/geogebra/deslizadores.js";
 import { lineaParametros } from "./src/presentacion/parametros.js";
 import { colorFuncion } from "./src/geogebra/leyenda.js";
 import { atenuarFunciones } from "./src/escenaFunciones.js";
+import {
+    colorCSS,
+    estilosDeBotonSeleccionado
+} from "./src/presentacion/selectorFunciones.js";
 
 const configView = document.getElementById("config-view");
 const graphView = document.getElementById("graph-view");
@@ -1166,14 +1170,26 @@ function renderSelectorFunciones() {
         return;
     }
 
-    modelosActuales.forEach(({ id }) => {
+    modelosActuales.forEach(({ id }, indice) => {
         const boton = document.createElement("button");
+        const color = colorFuncion(indice);
+        const analizada = id === idAnalizada;
 
         boton.type = "button";
         boton.dataset.funcion = String(id);
         boton.textContent = etiquetaDeFuncion(id);
-        boton.classList.toggle("selected", id === idAnalizada);
-        boton.setAttribute("aria-pressed", String(id === idAnalizada));
+        // Pista del color de su curva en todos los botones (borde inferior).
+        boton.style.borderBottomColor = colorCSS(color);
+        boton.classList.toggle("selected", analizada);
+        boton.setAttribute("aria-pressed", String(analizada));
+
+        if (analizada) {
+            const estilos = estilosDeBotonSeleccionado(color);
+
+            boton.style.backgroundColor = estilos.fondo;
+            boton.style.borderColor = estilos.fondo;
+            boton.style.color = estilos.texto;
+        }
 
         selectorFunciones.appendChild(boton);
     });

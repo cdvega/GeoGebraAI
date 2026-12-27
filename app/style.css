@@ -582,6 +582,8 @@ html.con-paleta .paleta-matematica {
     min-width: 36px;
     height: 30px;
     border: 1px solid #ccd3dc;
+    /* El color del borde inferior lo pone el JS con el color de la función. */
+    border-bottom-width: 3px;
     border-radius: 5px;
     background: white;
     color: #263445;
@@ -589,9 +591,8 @@ html.con-paleta .paleta-matematica {
 }
 
 .function-selector button.selected {
-    background: #263445;
-    color: white;
-    border-color: #263445;
+    /* El fondo, el borde y el texto los pone el JS con el color de la función. */
+    font-weight: 700;
 }
 
 /* Oculta el applet mientras se enciende el CAS: evita el parpadeo de la vista
