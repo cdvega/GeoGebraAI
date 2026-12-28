@@ -21,14 +21,14 @@
  * aparcadas.
  */
 
-import { contieneFamilias } from "../presentacion/lineas.js";
+import { familiasEnCotas } from "../presentacion/lineas.js";
 import {
     colorear,
     ejecutarConEtiquetas,
     eliminar,
     formatearNumero
 } from "./comandos.js";
-import { expresionDe, valorNumerico } from "./expresiones.js";
+import { expresionDe, sustituirK, valorNumerico } from "./expresiones.js";
 import { ventanaVisible } from "./ventana.js";
 
 const COLOR_EJE = Object.freeze({ rojo: 200, verde: 0, azul: 60 });
@@ -95,11 +95,56 @@ function limite(cotaCruda, advertencias) {
 }
 
 /**
- * Puntos que hay que descontar (exclusiones y puntos sueltos de la
- * estructura), con su número para situarlos y su texto exacto. Devuelve null
- * (con advertencia) si alguno no se puede situar.
+ * Miembros de una exclusión en familia (`k_{1} π`) que caen dentro de la
+ * ventana visible `[minimo, maximo]`.
+ *
+ * Se sitúa `k = 0` y `k = 1` para obtener el valor inicial y el paso, y se
+ * recorren los enteros que entran (tope `MAXIMO_ELEMENTOS`). El texto de cada
+ * miembro es su número (no hay forma exacta corta que escribir sin el CAS).
+ * Devuelve `[{ numero, texto }]` o null (con advertencia) si no se puede.
  */
-function cortesDeEstructura(estructura, advertencias) {
+function miembrosDeFamilia(valor, minimo, maximo, advertencias) {
+    const base = valorNumerico(sustituirK(valor, "(0)"));
+    const siguiente = valorNumerico(sustituirK(valor, "(1)"));
+
+    if (base === null || siguiente === null || siguiente === base) {
+        advertir(advertencias, `No se puede situar la familia excluida ${valor}.`);
+
+        return null;
+    }
+
+    const paso = Math.abs(siguiente - base);
+    const primero = Math.ceil((minimo - base) / paso - TOLERANCIA);
+    const ultimo = Math.floor((maximo - base) / paso + TOLERANCIA);
+    const total = ultimo - primero + 1;
+
+    if (total > MAXIMO_ELEMENTOS) {
+        advertir(
+            advertencias,
+            `La familia ${valor} tiene ${total} miembros en la ventana visible (más de ${MAXIMO_ELEMENTOS}); no se resalta.`
+        );
+
+        return null;
+    }
+
+    const miembros = [];
+
+    for (let indice = primero; indice <= ultimo; indice += 1) {
+        const numero = base + indice * paso;
+
+        miembros.push({ numero, texto: formatearNumero(numero) });
+    }
+
+    return miembros;
+}
+
+/**
+ * Puntos que hay que descontar (exclusiones y puntos sueltos de la
+ * estructura), con su número para situarlos y su texto exacto. Las exclusiones
+ * en familia (`k π`) se concretan a los miembros de la ventana visible.
+ * Devuelve null (con advertencia) si alguno no se puede situar.
+ */
+function cortesDeEstructura(estructura, advertencias, minimo, maximo) {
     const valores = [
         ...(Array.isArray(estructura.exclusiones) ? estructura.exclusiones : []),
         ...(Array.isArray(estructura.puntos) ? estructura.puntos : [])
@@ -107,6 +152,17 @@ function cortesDeEstructura(estructura, advertencias) {
     const cortes = [];
 
     for (const valor of valores) {
+        if (String(valor).includes("k_")) {
+            const miembros = miembrosDeFamilia(valor, minimo, maximo, advertencias);
+
+            if (miembros === null) {
+                return null;
+            }
+
+            cortes.push(...miembros);
+            continue;
+        }
+
         const numero = valorNumerico(valor);
         const texto = expresionDe(valor);
 
@@ -413,8 +469,8 @@ export function dibujarIntervalos(api, estructura, { eje = "x" } = {}) {
         return { etiquetas: [], advertencias };
     }
 
-    if (contieneFamilias(estructura)) {
-        advertir(advertencias, "Los intervalos con familias (k π) no se resaltan sobre los ejes.");
+    if (familiasEnCotas(estructura)) {
+        advertir(advertencias, "Los intervalos con familias (k π) en las cotas no se resaltan sobre los ejes.");
 
         return { etiquetas: [], advertencias };
     }
@@ -427,14 +483,14 @@ export function dibujarIntervalos(api, estructura, { eje = "x" } = {}) {
         return { etiquetas: [], advertencias };
     }
 
-    const cortes = cortesDeEstructura(estructura, advertencias);
+    const minimo = eje === "x" ? ventana.xMinimo : ventana.yMinimo;
+    const maximo = eje === "x" ? ventana.xMaximo : ventana.yMaximo;
+    const cortes = cortesDeEstructura(estructura, advertencias, minimo, maximo);
 
     if (cortes === null) {
         return { etiquetas: [], advertencias };
     }
 
-    const minimo = eje === "x" ? ventana.xMinimo : ventana.yMinimo;
-    const maximo = eje === "x" ? ventana.xMaximo : ventana.yMaximo;
     const puntos = puntosDeEstructura(estructura, advertencias);
 
     if (puntos === null) {

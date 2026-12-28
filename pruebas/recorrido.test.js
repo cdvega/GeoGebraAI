@@ -365,7 +365,26 @@ test("tan(x): recorrido ℝ (los dos trozos de la vuelta se unen)", () => {
     }]);
 });
 
-test("un recorrido con familias no lleva estructura para resaltar", () => {
+test("un recorrido con familias en las cotas no lleva estructura para resaltar", () => {
+    const lineas = lineasDeRecorrido({
+        estado: "ok",
+        estructura: {
+            tipo: "intervalos",
+            intervalos: [{
+                punto: null,
+                inferior: { valor: "k_{1} π", incluido: true },
+                superior: { valor: "2", incluido: false }
+            }],
+            exclusiones: []
+        },
+        conjunto: "[k_{1} π, 2)"
+    });
+
+    assert.equal(lineas[0].recorrido, undefined);
+    assert.equal(lineas[0].texto, "Recorrido: [k_{1} π, 2)");
+});
+
+test("un recorrido con una exclusión en familia sí se puede resaltar", () => {
     const lineas = lineasDeRecorrido({
         estado: "ok",
         estructura: {
@@ -377,7 +396,7 @@ test("un recorrido con familias no lleva estructura para resaltar", () => {
         conjunto: "ℝ - {k_{1} π}"
     });
 
-    assert.equal(lineas[0].recorrido, undefined);
+    assert.equal(lineas[0].recorrido.tipo, "recta");
     assert.equal(lineas[0].texto, "Recorrido: ℝ - {k_{1} π}");
 });
 
@@ -820,4 +839,312 @@ test("a trozos: un tramo con restricciones de tangente deja el recorrido parcial
     assert.equal(informe.estado, "parcial");
     assert.equal(informe.conjunto, "(-∞, 0)");
     assert.deepEqual(informe.sinResolver, ["restricciones del tramo 2"]);
+});
+
+/** API falsa que además responde a `NSolve` con una función. */
+function apiConNsolve(respuestas, critico) {
+    return {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            if (entrada.startsWith("NSolve(")) {
+                return critico(entrada);
+            }
+
+            return respuestas[entrada] ?? "?";
+        }
+    };
+}
+
+/**
+ * API falsa para `x/sin(x)` que además evalúa numéricamente `f_1'` y `f_1`,
+ * como hace el CAS: sirve para probar la búsqueda del crítico por bisección.
+ */
+function apiXSenoSobreSeno(respuestas, { conDerivada = true, simbolica = false } = {}) {
+    return {
+        setPerspective() {},
+        evalCommandCAS(entrada) {
+            // `N(<expresión>)` responde siempre con el número.
+            const numerica = /^N\((.+)\)$/.exec(entrada);
+            const expresion = numerica ? numerica[1] : entrada;
+            const exacta = simbolica && !numerica;
+
+            const derivada = /^f_1'\((-?[\d.eE+-]+)\)$/.exec(expresion);
+
+            if (derivada) {
+                if (!conDerivada) {
+                    return "?";
+                }
+
+                const x = Number(derivada[1]);
+
+                return exacta
+                    ? `sin(${x}) - ${x} * cos(${x}) / sin(${x})^2`
+                    : String(
+                        (Math.sin(x) - x * Math.cos(x)) / (Math.sin(x) ** 2)
+                    );
+            }
+
+            const valor = /^f_1\((-?[\d.eE+-]+)\)$/.exec(expresion);
+
+            if (valor) {
+                const x = Number(valor[1]);
+
+                return exacta ? `${x} / sin(${x})` : String(x / Math.sin(x));
+            }
+
+            return respuestas[entrada] ?? "?";
+        }
+    };
+}
+
+test("sin(1/x): el recorrido [-1, 1] sale de los puntos críticos (en 0 no hay límite lateral)", () => {
+    // El límite lateral en 0 no existe (oscilación esencial): la vía por
+    // intervalos falla y se recurre a los críticos `Solve(f_1'(x) = 0, x)`,
+    // que dan la familia `2 / (2 k π + π)`. Con k = 0 y k = 1 se obtienen 1 y -1.
+    const api = apiQueResponde({
+        "Limit(f_1, -∞)": "0",
+        "Limit(f_1, ∞)": "0",
+        "LimitBelow(f_1, 0)": "?",
+        "LimitAbove(f_1, 0)": "?",
+        "Solve(f_1'(x) = 0, x)": "{x = 2 / (2 k_{1} π + π)}",
+        "Simplify(2 / (2 (0) π + π))": "2 / π",
+        "Simplify(2 / (2 (1) π + π))": "2 / (3 π)",
+        "f_1(2 / π)": "1",
+        "f_1(2 / (3 π))": "-1"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(1/x)"), {
+        informeDominio: dominio({ condiciones: ["x < 0", "x > 0"] }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "ok");
+    assert.equal(informe.conjunto, "[-1, 1]");
+    assert.deepEqual(informe.sinResolver, []);
+
+    const lineas = lineasDeRecorrido(informe);
+
+    assert.equal(lineas.length, 1);
+    assert.equal(lineas[0].texto, "Recorrido: [-1, 1]");
+    assert.equal(lineas[0].recorrido, informe.estructura);
+});
+
+test("sin(1/x) sin puntos críticos: indeterminado con el motivo (límite lateral inexistente)", () => {
+    const api = apiQueResponde({
+        "Limit(f_1, -∞)": "0",
+        "Limit(f_1, ∞)": "0",
+        "LimitBelow(f_1, 0)": "?",
+        "LimitAbove(f_1, 0)": "?"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("sin(1/x)"), {
+        informeDominio: dominio({ condiciones: ["x < 0", "x > 0"] }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "oscilante");
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (el límite lateral no existe en un punto del dominio)."
+    ]);
+});
+
+/** Respuestas de `x/sin(x)` en los trozos entre -π, 0, π y 2π. */
+const RESPUESTAS_X_SENO = {
+    // Puntos excluidos: textos exactos de la familia.
+    "Simplify((-1) π)": "-π",
+    "Simplify((0) π)": "0",
+    "Simplify((1) π)": "π",
+    "Simplify((2) π)": "2 π",
+    // Límites laterales en los polos exactos.
+    "LimitAbove(f_1, -π)": "∞",
+    "LimitBelow(f_1, 0)": "1",
+    "LimitAbove(f_1, 0)": "1",
+    "LimitBelow(f_1, π)": "∞",
+    "LimitAbove(f_1, π)": "-∞",
+    "LimitBelow(f_1, 2 π)": "-∞",
+    // Semillas exactas de los tres trozos: (2a + b)/3, (a + b)/2, (a + 2b)/3.
+    "Simplify((2 (-π) + (0)) / 3)": "-2 / 3 π",
+    "Simplify(((-π) + (0)) / 2)": "-1 / 2 π",
+    "Simplify(((-π) + 2 (0)) / 3)": "-1 / 3 π",
+    "Simplify((2 (0) + (π)) / 3)": "1 / 3 π",
+    "Simplify(((0) + (π)) / 2)": "1 / 2 π",
+    "Simplify(((0) + 2 (π)) / 3)": "2 / 3 π",
+    "Simplify((2 (π) + (2 π)) / 3)": "4 / 3 π",
+    "Simplify(((π) + (2 π)) / 2)": "3 / 2 π",
+    "Simplify(((π) + 2 (2 π)) / 3)": "5 / 3 π",
+    "f_1(4.4934094579)": "-4.6033388"
+};
+
+/**
+ * `NSolve(f_1'(x) = 0, x = semilla)`: solo hay crítico en el trozo (π, 2π),
+ * cerca de 3π/2 (`tan x = x` → 4.4934…). Responde por la semilla exacta
+ * `3 / 2 π` o, si se reintenta, por su número.
+ */
+function criticoDeXSenoSobreSeno(entrada) {
+    if (entrada.includes("3 / 2 π")) {
+        return "{x = 4.4934094579}";
+    }
+
+    const numero = /x = (-?[\d.]+)\)$/.exec(entrada);
+
+    return numero && Math.abs(Number(numero[1]) - 4.712389) < 0.01
+        ? "{x = 4.4934094579}"
+        : "?";
+}
+
+test("x/sin(x): recorrido aproximado (-∞, -4.60334] ∪ (1, +∞) por trozos entre los ceros del seno", () => {
+    // El crítico de (π, 2π) (`tan x = x` → 4.4934…) se localiza por bisección:
+    // el CAS no resuelve `f_1'(x) = 0` ni con `NSolve` (`{?}`), pero sí evalúa
+    // `f_1'` en puntos numéricos.
+    const api = apiXSenoSobreSeno(RESPUESTAS_X_SENO);
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.aproximado, true);
+    assert.equal(informe.conjunto, "(-∞, -4.60334] ∪ (1, +∞)");
+
+    const lineas = lineasDeRecorrido(informe);
+
+    assert.equal(lineas.length, 1);
+    assert.equal(lineas[0].texto, "Recorrido: (-∞, -4.60334] ∪ (1, +∞) (aprox.)");
+    assert.match(lineas[0].latex, /\\text\{ \(aprox\.\)\}$/);
+    // Aproximado, pero con cotas numéricas: se puede resaltar sobre el eje Y.
+    assert.equal(lineas[0].recorrido.tipo, "intervalos");
+});
+
+test("x/sin(x): si el CAS no evalúa `f_1'` en un punto, la derivada se aproxima por diferencias centrales", () => {
+    const api = apiXSenoSobreSeno(RESPUESTAS_X_SENO, { conDerivada: false });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.aproximado, true);
+    assert.equal(informe.conjunto, "(-∞, -4.60334] ∪ (1, +∞)");
+});
+
+test("x/sin(x): si el CAS deja la evaluación exacta (`4.4 / sin(4.4)`), se pide el número con `N(...)`", () => {
+    // Comprobado en el navegador: `f_1(4.4)` y `f_1'(4.4)` no devuelven un
+    // decimal, sino la expresión exacta; `N(...)` sí da el número.
+    const api = apiXSenoSobreSeno(RESPUESTAS_X_SENO, { simbolica: true });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.aproximado, true);
+    assert.equal(informe.conjunto, "(-∞, -4.60334] ∪ (1, +∞)");
+});
+
+test("x/sin(x): si NSolve devuelve varias raíces se prueba la que cae en el trozo", () => {
+    const api = apiConNsolve(RESPUESTAS_X_SENO, entrada => {
+        if (entrada.includes("3 / 2 π")) {
+            // Una raíz fuera del trozo (π, 2π) y la buena.
+            return "{x = 1.047, x = 4.4934094579}";
+        }
+
+        return "?";
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.aproximado, true);
+    assert.equal(informe.conjunto, "(-∞, -4.60334] ∪ (1, +∞)");
+});
+
+test("x/sin(x): si un trozo no se concluye no se da un recorrido aproximado a medias", () => {
+    // Caso visto en el navegador: sin el crítico de (π, 2π) salía solo
+    // «(1, +∞) (aprox.)», comiéndose la parte (-∞, -4.60334]. Ahora la vía
+    // entera se descarta y el panel dice por qué no es calculable.
+    const api = apiConNsolve(RESPUESTAS_X_SENO, () => "?");
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "familia");
+    assert.equal(informe.conjunto, null);
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (el dominio excluye infinitos puntos)."
+    ]);
+});
+
+test("x/sin(x) sin límites ni críticos: indeterminado con el motivo (dominio con infinitos puntos excluidos)", () => {
+    // Solo los puntos excluidos: ni límites laterales ni críticos.
+    const api = apiQueResponde({
+        "Simplify((-1) π)": "-π",
+        "Simplify((0) π)": "0",
+        "Simplify((1) π)": "π",
+        "Simplify((2) π)": "2 π"
+    });
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "familia");
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (el dominio excluye infinitos puntos)."
+    ]);
+});
+
+test("x/sin(x): un límite lateral numéricamente absurdo se descarta y no se inventa el recorrido", () => {
+    // Síntoma de un polo tomado por un punto cercano: `LimitAbove(f_1, -π)`
+    // devolviendo ~1e15 en vez de ∞. Ese número no es una cota: sin los dos
+    // límites, el trozo no es concluyente y el recorrido queda sin calcular.
+    const api = apiConNsolve({
+        ...RESPUESTAS_X_SENO,
+        "LimitAbove(f_1, -π)": "8e14",
+        "LimitBelow(f_1, 0)": "8e14",
+        "LimitAbove(f_1, 0)": "8e14",
+        "LimitBelow(f_1, π)": "8e14",
+        "LimitAbove(f_1, π)": "-8e14",
+        "LimitBelow(f_1, 2 π)": "-8e14"
+    }, criticoDeXSenoSobreSeno);
+
+    const informe = analizarRecorrido(api, crearFuncionNormal("x/sin(x)"), {
+        informeDominio: dominio({
+            exclusiones: ["k_{1} π"],
+            condicionesExcluidas: ["(sin(x)) = 0"]
+        }),
+        informeExtremos: extremos([])
+    });
+
+    assert.equal(informe.estado, "indeterminado");
+    assert.equal(informe.detalle, "familia");
+    assert.equal(informe.conjunto, null);
+    assert.deepEqual(lineasDeRecorrido(informe), [
+        "Recorrido: no calculable (el dominio excluye infinitos puntos)."
+    ]);
 });

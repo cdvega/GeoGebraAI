@@ -33,7 +33,7 @@ export function tieneCAS(api) {
  * Devuelve { estado, valor } con uno de estos estados:
  *
  *   · ok            → el CAS ha calculado algo; valor contiene el texto.
- *   · indeterminado → el CAS no ha podido calcularlo ("?" o cadena vacía).
+ *   · indeterminado → el CAS no ha podido calcularlo ("?", "{?}" o cadena vacía).
  *   · no-disponible → el applet no ofrece el CAS.
  *   · error         → la llamada ha lanzado una excepción.
  */
@@ -52,8 +52,9 @@ export function consultarCAS(api, entrada) {
 
     const texto = typeof salida === "string" ? salida.trim() : "";
 
-    // El applet usa "?" y la cadena vacía para lo que no puede calcular.
-    if (texto === "" || texto === "?") {
+    // El applet usa "?" y la cadena vacía para lo que no puede calcular; un
+    // `Solve`/`NSolve` que no resuelve la ecuación devuelve `{?}`.
+    if (texto === "" || texto === "?" || texto === "{?}") {
         return { estado: "indeterminado", valor: null };
     }
 

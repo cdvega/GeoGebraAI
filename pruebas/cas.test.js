@@ -46,6 +46,10 @@ test("clasifica la respuesta del CAS", () => {
     const mudo = crearApiFalsa({ respuestas: ["?"] });
     assert.equal(consultarCAS(mudo, "1 + 1").estado, "indeterminado");
 
+    // Un `Solve`/`NSolve` que no resuelve la ecuación devuelve `{?}`.
+    const sinResolver = crearApiFalsa({ respuestas: ["{?}"] });
+    assert.equal(consultarCAS(sinResolver, "NSolve(f_1'(x) = 0, x = 3 / 2 π)").estado, "indeterminado");
+
     const vacio = crearApiFalsa({ respuestas: ["   "] });
     assert.equal(consultarCAS(vacio, "x").estado, "indeterminado");
 

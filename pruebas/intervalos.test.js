@@ -466,12 +466,38 @@ test("un intervalo fuera de la ventana no se dibuja y uno que cruza se recorta",
     assert.deepEqual(estado.comandos, ["s_1 = Segment((-4, 0), (4, 0))"]);
 });
 
-test("las estructuras con familias no se resaltan y avisan", () => {
+test("una exclusión en familia se concreta a los miembros de la ventana visible", () => {
     const { api, estado } = apiFalsa();
 
+    borrarIntervalosDibujados(api);
+
+    // Ventana x ∈ [−4, 4]: de `1 / 2 π + k π` caen −π/2 (k = −1) y π/2 (k = 0).
     const resultado = dibujarIntervalos(api, {
         tipo: "recta",
         exclusiones: ["1 / 2 π + k_{1} π"]
+    });
+
+    assert.deepEqual(resultado.advertencias, []);
+    // 3 segmentos + 2 marcadores (fondo y círculo de cada hueco).
+    assert.equal(resultado.etiquetas.length, 7);
+
+    const segmentos = estado.comandos.filter(comando => comando.startsWith("s_"));
+    const huecos = estado.comandos.filter(comando => comando.startsWith("P_hueco_"));
+
+    assert.equal(segmentos.length, 3);
+    assert.equal(huecos.length, 4);
+    assert.match(segmentos.join(" | "), /Segment\(\(-4, 0\), \(-1\.5707963267948966, 0\)\)/);
+    assert.match(huecos.join(" | "), /P_hueco_1_fondo = \(-1\.5707963267948966, 0\)/);
+    assert.match(huecos.join(" | "), /P_hueco_2_fondo = \(1\.5707963267948966, 0\)/);
+});
+
+test("las estructuras con familias en las cotas no se resaltan y avisan", () => {
+    const { api, estado } = apiFalsa();
+
+    const resultado = dibujarIntervalos(api, {
+        tipo: "intervalos",
+        intervalos: [intervalo({ valor: "k_{1} π", incluido: true }, { valor: "2", incluido: false })],
+        exclusiones: []
     });
 
     assert.deepEqual(resultado.etiquetas, []);

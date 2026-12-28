@@ -17,7 +17,7 @@
 
 import { estructurarConjunto, formatearConjunto } from "../analisis/conjuntos.js";
 import { latexDeConjunto, latexDeValorCAS } from "./latexConjunto.js";
-import { conSangria, contieneFamilias } from "./lineas.js";
+import { conSangria, familiasEnCotas } from "./lineas.js";
 
 function lineaConjunto(latex, texto, estructura = null) {
     const linea = {
@@ -25,8 +25,10 @@ function lineaConjunto(latex, texto, estructura = null) {
         texto: `Dominio: ${texto}`
     };
 
-    // El dominio resuelto (sin familias) se puede resaltar sobre el eje X.
-    return estructura !== null && !contieneFamilias(estructura)
+    // El dominio resuelto se puede resaltar sobre el eje X: también con
+    // exclusiones en familia (`ℝ - {kπ}`), que se dibujan sustituyendo los `k`
+    // de la ventana visible (`geogebra/intervalos.js`).
+    return estructura !== null && !familiasEnCotas(estructura)
         ? { ...linea, dominio: estructura }
         : linea;
 }

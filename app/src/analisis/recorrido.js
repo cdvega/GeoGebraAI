@@ -31,9 +31,11 @@ import {
     traducirRestriccion
 } from "./condiciones.js";
 import {
-    estructurarConjunto
+    estructurarConjunto,
+    normalizarConjunto,
+    valorDeSolucion
 } from "./conjuntos.js";
-import { normalizarConjunto } from "./dominio.js";
+import { sustituirK, valorNumerico } from "../geogebra/expresiones.js";
 import { normalizarPuntos } from "./puntos.js";
 import {
     TOLERANCIA,
@@ -190,6 +192,11 @@ function limiteLateral(api, nombre, extremo, lado, informe, periodo = null, opci
 
         if (extremo === null) {
             informe.limiteInfinitoIndeterminado = true;
+        } else {
+            // Límite lateral que no existe en un punto finito: oscilación
+            // esencial (`sin(1/x)` en 0). Se recuerda para intentar la vía de
+            // los puntos críticos y, si no, decir por qué no se calcula.
+            informe.limiteInteriorIndeterminado = true;
         }
 
         return undefined;
@@ -1291,6 +1298,576 @@ function recorridoDeTrozos(api, modelo, unidadAngular, extremos, informe) {
 }
 
 /**
+ * Representantes concretos de una familia (`k_{1}`, `k`…): se sustituye el
+ * parámetro entero por `k = 0` y `k = 1` y se simplifica cada sustitución con
+ * el CAS (`2 / (2 k_{1} π + π)` → `2 / π`, `2 / (3 π)`). Un valor sin familia
+ * se devuelve tal cual.
+ */
+function representantesDeFamilia(api, valor) {
+    const texto = String(valor).trim();
+
+    if (!texto.includes("k_")) {
+        return [texto];
+    }
+
+    return [0, 1]
+        .map(k => {
+            const sustituido = sustituirK(texto, `(${k})`);
+            const respuesta = consultarCAS(api, `Simplify(${sustituido})`);
+            const simplificado = respuesta.estado === "ok"
+                ? respuesta.valor.trim()
+                : "";
+
+            return simplificado === "" ? sustituido : simplificado;
+        })
+        .filter(representante => representante !== "");
+}
+
+/**
+ * Añade a los candidatos de una imagen el valor de `f_1` en un punto, si el CAS
+ * lo da como número o expresión exacta. Es un valor alcanzado (un crítico).
+ */
+function anadirValorEnPunto(api, nombre, x, candidatos) {
+    const respuesta = consultarCAS(api, `${nombre}(${x})`);
+
+    if (respuesta.estado !== "ok") {
+        return;
+    }
+
+    const resultado = interpretarResultado(respuesta.valor);
+
+    if (resultado.tipo === "numero") {
+        candidatos.push({ num: resultado.valor, texto: respuesta.valor, alcanzado: true });
+    } else if (resultado.tipo === "simbolico") {
+        candidatos.push({ num: null, texto: respuesta.valor, alcanzado: true });
+    }
+}
+
+/**
+ * Añade el límite de `f_1` en `±∞` si es finito (número o expresión exacta).
+ * No se alcanza: abre el extremo.
+ */
+function anadirLimiteEnInfinito(api, nombre, lado, candidatos) {
+    const respuesta = consultarCAS(api, `Limit(${nombre}, ${lado})`);
+
+    if (respuesta.estado !== "ok") {
+        return;
+    }
+
+    const resultado = interpretarResultado(respuesta.valor);
+
+    if (resultado.tipo === "numero") {
+        candidatos.push({ num: resultado.valor, texto: respuesta.valor, alcanzado: false });
+    } else if (resultado.tipo === "simbolico") {
+        candidatos.push({ num: null, texto: respuesta.valor, alcanzado: false });
+    }
+}
+
+/**
+ * Recorrido por los **extremos de la derivada**, para funciones con una
+ * oscilación esencial: un límite lateral que no existe en un punto finito
+ * (`sin(1/x)` en 0). La vía por intervalos no puede concluir allí porque
+ * necesita sus dos límites laterales.
+ *
+ * Las cotas de la imagen se buscan en los puntos críticos que dé el CAS
+ * (`Solve(f_1'(x) = 0, x)`, puntos o familias: de una familia se prueban los
+ * representantes `k = 0` y `k = 1`) y en los límites en `±∞`, que sí existen.
+ * Es una vía acotada a ese caso: solo se llama cuando la vía por intervalos ha
+ * fallado por un límite lateral indeterminado. Si el CAS no da puntos
+ * críticos, devuelve false y el recorrido queda sin calcular.
+ */
+function recorridoPorExtremosDeLaDerivada(api, nombre, intervalos, informe) {
+    const respuesta = consultarCAS(api, `Solve(${nombre}'(x) = 0, x)`);
+    const conjunto = respuesta.estado === "ok"
+        ? normalizarConjunto(respuesta.valor)
+        : null;
+
+    if (conjunto === null) {
+        return false;
+    }
+
+    const candidatos = [];
+
+    conjunto.forEach(condicion => {
+        if (!/^x\s*=/.test(condicion)) {
+            return;
+        }
+
+        representantesDeFamilia(api, valorDeSolucion(condicion))
+            .forEach(punto => anadirValorEnPunto(api, nombre, punto, candidatos));
+    });
+
+    if (candidatos.length === 0) {
+        return false;
+    }
+
+    intervalos.forEach(intervalo => {
+        if (intervalo.inferior === null) {
+            anadirLimiteEnInfinito(api, nombre, "-∞", candidatos);
+        }
+
+        if (intervalo.superior === null) {
+            anadirLimiteEnInfinito(api, nombre, "∞", candidatos);
+        }
+    });
+
+    const imagen = intervaloImagenDeCandidatos(api, candidatos);
+    const normalizada = imagen === null ? null : imagenNormalizada(imagen);
+
+    if (normalizada === null) {
+        return false;
+    }
+
+    const estructura = estructurar([normalizada]);
+
+    informe.estructura = {
+        tipo: estructura.tipo,
+        intervalos: estructura.intervalos,
+        puntos: estructura.puntos,
+        exclusiones: estructura.exclusiones
+    };
+    informe.conjunto = estructura.conjunto;
+    informe.estado = "ok";
+    // Los límites que no existen en el punto de oscilación ya no son datos
+    // pendientes: la imagen se ha obtenido por los puntos críticos.
+    informe.sinResolver = [];
+
+    return true;
+}
+
+/** Redondeo de un valor numérico aproximado para mostrarlo (6 cifras). */
+function redondearAproximado(numero) {
+    return Number(Number(numero).toPrecision(6));
+}
+
+/**
+ * Un límite lateral en un polo mayor que esto no es un límite: es un polo
+ * tomado por un punto cercano (`LimitAbove(f_1, -3.14159…)` da ~1e15 en vez
+ * de `∞`). Se descarta.
+ */
+const LIMITE_ABSURDO = 1e6;
+
+/** Puntos en los que se muestrea `f_1'` para buscar cambios de signo. */
+const MUESTRAS_DERIVADA = 8;
+
+/** Tope de pasos de la bisección (llega a 1e-7 en ~25 pasos). */
+const MAXIMO_BISECCIONES = 50;
+
+/** Tolerancia del cero de `f_1'` en la bisección. */
+const TOLERANCIA_CEROS = 1e-7;
+
+/** Paso de las diferencias centrales si el CAS no evalúa `f_1'` en un punto. */
+const PASO_DERIVADA = 1e-6;
+
+/**
+ * Semillas para `NSolve` repartidas por el trozo `(a, b)`: una en cada tercio
+ * y la del centro. El texto exacto se construye con los textos de los polos
+ * (`(π + 2 π) / 2` → `3 / 2 π`) y se simplifica con el CAS; el número queda
+ * para el reintento si el CAS no acepta la semilla simbólica.
+ */
+function semillasDelTrozo(api, poloA, poloB) {
+    const a = poloA.texto;
+    const b = poloB.texto;
+
+    return [
+        { fraccion: 1 / 3, expresion: `(2 (${a}) + (${b})) / 3` },
+        { fraccion: 1 / 2, expresion: `((${a}) + (${b})) / 2` },
+        { fraccion: 2 / 3, expresion: `((${a}) + 2 (${b})) / 3` }
+    ].map(({ fraccion, expresion }) => {
+        const numero = Number(
+            (poloA.numero + (poloB.numero - poloA.numero) * fraccion).toFixed(6)
+        );
+        const respuesta = consultarCAS(api, `Simplify(${expresion})`);
+        const simplificado = respuesta.estado === "ok" ? respuesta.valor.trim() : "";
+
+        return {
+            numero,
+            texto: simplificado === "" ? String(numero) : simplificado
+        };
+    });
+}
+
+/**
+ * Añade el límite lateral de `f_1` en un punto: `∞`/`-∞` abre el extremo y un
+ * valor finito entra como candidato no alcanzado (el punto está excluido).
+ */
+function anadirLimiteLateral(api, nombre, polo, lado, candidatos) {
+    const comando = lado === "derecha"
+        ? `LimitAbove(${nombre}, ${polo})`
+        : `LimitBelow(${nombre}, ${polo})`;
+    const respuesta = consultarCAS(api, comando);
+
+    if (respuesta.estado !== "ok") {
+        return false;
+    }
+
+    const resultado = interpretarResultado(respuesta.valor);
+
+    if (resultado.tipo === "infinito") {
+        candidatos.push(resultado.signo < 0 ? { negInf: true } : { posInf: true });
+
+        return true;
+    }
+
+    if (resultado.tipo === "numero") {
+        // Un polo tomado por un punto cercano (`LimitAbove(f_1, -3.14159…)`)
+        // no devuelve `∞` sino un número enorme: no es una cota, el límite es
+        // dudoso y el trozo no se da por concluyente.
+        if (Math.abs(resultado.valor) > LIMITE_ABSURDO) {
+            return false;
+        }
+
+        candidatos.push({ num: resultado.valor, texto: respuesta.valor, alcanzado: false });
+
+        return true;
+    }
+
+    if (resultado.tipo === "simbolico") {
+        candidatos.push({ num: null, texto: respuesta.valor, alcanzado: false });
+
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Añade un punto crítico del trozo `(a, b)` obtenido con
+ * `NSolve(f_1'(x) = 0, x = semilla)`: se acepta solo si cae dentro del trozo y
+ * su ordenada es numérica (va redondeada: es un valor aproximado). La semilla
+ * es exacta (`3 / 2 π`); si el CAS no la acepta, se reintenta con su número.
+ */
+function anadirCriticoAproximado(
+    api,
+    nombre,
+    semillaTexto,
+    semillaNumero,
+    a,
+    b,
+    candidatos
+) {
+    let respuesta = consultarCAS(
+        api,
+        `NSolve(${nombre}'(x) = 0, x = ${semillaTexto})`
+    );
+
+    if (respuesta.estado !== "ok") {
+        respuesta = consultarCAS(
+            api,
+            `NSolve(${nombre}'(x) = 0, x = ${semillaNumero})`
+        );
+    }
+
+    if (respuesta.estado !== "ok") {
+        return false;
+    }
+
+    // `NSolve` puede devolver más de una solución (`{x = 3.9, x = 4.4934}`):
+    // se prueban todas las que caigan dentro del trozo.
+    const coincidencias = [
+        ...String(respuesta.valor ?? "").matchAll(/x\s*=\s*(-?[0-9.eE+-]+)/g)
+    ];
+
+    coincidencias.forEach(coincidencia => {
+        const x = Number(coincidencia[1]);
+
+        if (!Number.isFinite(x) || x <= a + TOLERANCIA || x >= b - TOLERANCIA) {
+            return;
+        }
+
+        anadirValorCritico(api, nombre, x, candidatos);
+    });
+
+    return true;
+}
+
+/**
+ * Añade a los candidatos el valor de `f_1` en un punto crítico `x` (redondeado
+ * a 6 cifras: es el único valor aproximado de la vía).
+ */
+function anadirValorCritico(api, nombre, x, candidatos) {
+    const valor = valorEnPunto(api, nombre, x);
+
+    if (valor === null) {
+        return;
+    }
+
+    const redondeado = redondearAproximado(valor);
+
+    candidatos.push({
+        num: redondeado,
+        texto: String(redondeado),
+        alcanzado: true
+    });
+}
+
+/**
+ * Evalúa en un punto una expresión del CAS y la devuelve como número. En el CAS
+ * la sustitución suele quedar **exacta** (`f_1(4.4)` → `4.4 / sin(4.4)`), no en
+ * decimal: en ese caso se pide su valor numérico con `N(...)`.
+ */
+function evaluarNumero(api, expresion) {
+    const directa = consultarCAS(api, expresion);
+    const resultado = directa.estado === "ok"
+        ? interpretarResultado(directa.valor)
+        : { tipo: "indeterminado" };
+
+    if (resultado.tipo === "numero") {
+        return resultado.valor;
+    }
+
+    // El CAS de GeoGebra deja la sustitución exacta (`4.4 / sin(4.4)`): el
+    // número se pide con `N(...)` o `Numeric(...)`, según la versión.
+    for (const comando of [`N(${expresion})`, `Numeric(${expresion})`]) {
+        const respuesta = consultarCAS(api, comando);
+        const aproximada = respuesta.estado === "ok"
+            ? interpretarResultado(respuesta.valor)
+            : { tipo: "indeterminado" };
+
+        if (aproximada.tipo === "numero") {
+            return aproximada.valor;
+        }
+    }
+
+    return null;
+}
+
+/** Valor numérico de `f_1(x)` en `x`, o null si el CAS no lo da. */
+function valorEnPunto(api, nombre, x) {
+    return evaluarNumero(api, `${nombre}(${x})`);
+}
+
+/**
+ * Valor numérico de `f_1'(x)` en `x`, o null si el CAS no lo da. Si el CAS no
+ * evalúa la derivada en el punto, se aproxima con **diferencias centrales** de
+ * `f_1` (`(f(x+h) − f(x−h)) / 2h`).
+ */
+function derivadaEn(api, nombre, x) {
+    const valor = evaluarNumero(api, `${nombre}'(${x})`);
+
+    if (valor !== null) {
+        return valor;
+    }
+
+    const derecha = valorEnPunto(api, nombre, x + PASO_DERIVADA);
+    const izquierda = valorEnPunto(api, nombre, x - PASO_DERIVADA);
+
+    if (derecha === null || izquierda === null) {
+        return null;
+    }
+
+    return (derecha - izquierda) / (2 * PASO_DERIVADA);
+}
+
+/**
+ * Raíz de `f_1'(x) = 0` en `(x0, x1)` con cambio de signo, por bisección
+ * (tolerancia 1e-9). Devuelve null si el CAS no da las derivadas.
+ */
+function bisecar(api, nombre, x0, x1) {
+    let izquierda = x0;
+    let derecha = x1;
+    let valorIzquierda = derivadaEn(api, nombre, izquierda);
+
+    if (valorIzquierda === null) {
+        return null;
+    }
+
+    for (let paso = 0; paso < MAXIMO_BISECCIONES; paso += 1) {
+        const medio = (izquierda + derecha) / 2;
+        const valorMedio = derivadaEn(api, nombre, medio);
+
+        if (valorMedio === null) {
+            return null;
+        }
+
+        if (valorMedio === 0 || derecha - izquierda <= TOLERANCIA_CEROS) {
+            return medio;
+        }
+
+        if (Math.sign(valorMedio) === Math.sign(valorIzquierda)) {
+            izquierda = medio;
+            valorIzquierda = valorMedio;
+        } else {
+            derecha = medio;
+        }
+    }
+
+    return (izquierda + derecha) / 2;
+}
+
+/**
+ * Críticos del trozo `(a, b)` por cambio de signo de `f_1'` y bisección: el
+ * CAS no resuelve `f_1'(x) = 0` de `x/sin(x)` (`tan x = x`, sin forma cerrada)
+ * y `NSolve` devuelve `{?}`, pero sí evalúa `f_1'` en puntos numéricos.
+ */
+function anadirCriticosPorBiseccion(api, nombre, a, b, candidatos) {
+    let anterior = null;
+
+    for (let indice = 1; indice < MUESTRAS_DERIVADA; indice += 1) {
+        const x = a + (b - a) * (indice / MUESTRAS_DERIVADA);
+        const valor = derivadaEn(api, nombre, x);
+
+        if (valor === null) {
+            anterior = null;
+            continue;
+        }
+
+        if (valor === 0) {
+            anadirValorCritico(api, nombre, x, candidatos);
+        } else if (anterior !== null && Math.sign(valor) !== Math.sign(anterior.valor)) {
+            const raiz = bisecar(api, nombre, anterior.x, x);
+
+            if (raiz !== null) {
+                anadirValorCritico(api, nombre, raiz, candidatos);
+            }
+        }
+
+        anterior = { x, valor };
+    }
+}
+
+/**
+ * Imagen aproximada del trozo `(a, b)` entre dos puntos excluidos: límites
+ * laterales exactos en los extremos (`LimitAbove`/`LimitBelow`) y críticos del
+ * trozo. Los críticos se buscan primero por bisección sobre las evaluaciones
+ * de `f_1'` (el CAS no resuelve `f_1'(x) = 0` de `x/sin(x)` y `NSolve` da
+ * `{?}`) y, si así no aparece ninguno, por `NSolve` con tres semillas (cubre
+ * el crítico sin cambio de signo). Devuelve null si no hay ningún candidato.
+ */
+function imagenAproximadaDeTrozo(api, nombre, poloA, poloB) {
+    const candidatos = [];
+
+    const izquierda = anadirLimiteLateral(api, nombre, poloA.texto, "derecha", candidatos);
+    const derecha = anadirLimiteLateral(api, nombre, poloB.texto, "izquierda", candidatos);
+
+    // Sin los dos límites laterales (los polos exactos) el trozo no es
+    // concluyente: no se inventa su imagen.
+    if (!izquierda || !derecha) {
+        return null;
+    }
+
+    const antesDeCriticos = candidatos.length;
+
+    anadirCriticosPorBiseccion(api, nombre, poloA.numero, poloB.numero, candidatos);
+
+    if (candidatos.length === antesDeCriticos) {
+        semillasDelTrozo(api, poloA, poloB).forEach(semilla => {
+            anadirCriticoAproximado(
+                api,
+                nombre,
+                semilla.texto,
+                semilla.numero,
+                poloA.numero,
+                poloB.numero,
+                candidatos
+            );
+        });
+    }
+
+    if (candidatos.length === 0) {
+        return null;
+    }
+
+    const imagen = intervaloImagenDeCandidatos(api, candidatos);
+
+    return imagen === null ? null : imagenNormalizada(imagen);
+}
+
+/**
+ * Recorrido **aproximado** de una función cuyo dominio excluye una familia de
+ * puntos (`x/sin(x)`: `ℝ - {kπ}`). La vía por intervalos no puede enumerar
+ * infinitos puntos excluidos, así que se analizan los primeros trozos entre
+ * puntos excluidos consecutivos (`k = -1, 0, 1, 2` en la familia):
+ *
+ *   · límites laterales exactos en cada punto excluido (`±∞` en un polo, o el
+ *     valor de un agujero, como `1` en `x/sin(x)` junto a 0);
+ *   · críticos del trozo por `NSolve(f_1'(x) = 0, x = semilla)` (aproximados).
+ *
+ * La unión de las imágenes de los trozos es el recorrido, marcado como
+ * **aproximado** (`informe.aproximado = true`). Si no se obtiene nada, devuelve
+ * false y el recorrido queda sin calcular.
+ */
+function recorridoAproximadoDeFamilia(api, nombre, informeDominio, informe) {
+    const exclusiones = Array.isArray(informeDominio?.exclusiones)
+        ? informeDominio.exclusiones
+        : [];
+    const familias = exclusiones.filter(exclusion => String(exclusion).includes("k_"));
+
+    if (familias.length === 0) {
+        return false;
+    }
+
+    const puntos = [];
+
+    familias.forEach(familia => {
+        [-1, 0, 1, 2].forEach(k => {
+            const sustituido = sustituirK(String(familia), `(${k})`);
+            const respuesta = consultarCAS(api, `Simplify(${sustituido})`);
+            const texto = respuesta.estado === "ok" && respuesta.valor.trim() !== ""
+                ? respuesta.valor.trim()
+                : sustituido;
+            const numero = valorNumerico(texto);
+
+            if (numero !== null) {
+                puntos.push({ texto, numero });
+            }
+        });
+    });
+
+    puntos.sort((a, b) => a.numero - b.numero);
+
+    const unicos = puntos.filter((punto, indice) => indice === 0
+        || Math.abs(punto.numero - puntos[indice - 1].numero) > TOLERANCIA);
+
+    if (unicos.length < 2) {
+        return false;
+    }
+
+    const imagenes = [];
+
+    for (let indice = 1; indice < unicos.length; indice += 1) {
+        const imagen = imagenAproximadaDeTrozo(
+            api,
+            nombre,
+            unicos[indice - 1],
+            unicos[indice]
+        );
+
+        // Un trozo sin concluir dejaría el recorrido aproximado incompleto, y
+        // un recorrido a medias engaña más que no darlo: la vía entera se
+        // descarta (el panel dirá por qué no es calculable).
+        if (imagen === null) {
+            return false;
+        }
+
+        imagenes.push(imagen);
+    }
+
+    const estructura = estructurar(fusionar(imagenes));
+
+    informe.estructura = {
+        tipo: estructura.tipo,
+        intervalos: estructura.intervalos,
+        puntos: estructura.puntos,
+        exclusiones: estructura.exclusiones
+    };
+    informe.conjunto = estructura.conjunto;
+    informe.estado = "parcial";
+    informe.aproximado = true;
+
+    return true;
+}
+
+/** Indica si el dominio excluye una familia de puntos (`k π`). */
+function tieneExclusionesEnFamilia(informeDominio) {
+    const exclusiones = Array.isArray(informeDominio?.exclusiones)
+        ? informeDominio.exclusiones
+        : [];
+
+    return exclusiones.some(exclusion => String(exclusion).includes("k_"));
+}
+
+/**
  * Analiza el recorrido de f_1.
  *
  * Requiere el informe del dominio (para los intervalos) y el de los extremos
@@ -1377,11 +1954,19 @@ export function analizarRecorrido(api, modelo, {
     }
 
     if (intervalosDominio === null) {
+        // Dominio con infinitos puntos excluidos (`x/sin(x)`: `ℝ - {kπ}`): se
+        // intenta el recorrido aproximado por trozos entre puntos excluidos.
+        if (!periodo && recorridoAproximadoDeFamilia(api, nombre, informeDominio, informe)) {
+            return informe;
+        }
+
         informe.estado = "indeterminado";
         informe.sinResolver.push("dominio no expresable en intervalos");
 
         if (periodo) {
             informe.detalle = "periodica";
+        } else if (tieneExclusionesEnFamilia(informeDominio)) {
+            informe.detalle = "familia";
         }
 
         return informe;
@@ -1406,10 +1991,19 @@ export function analizarRecorrido(api, modelo, {
     });
 
     if (imagenes.length === 0) {
+        // Oscilación esencial (`sin(1/x)` en 0): los límites laterales del
+        // punto no existen; se intenta con los puntos críticos de la derivada.
+        if (informe.limiteInteriorIndeterminado
+            && recorridoPorExtremosDeLaDerivada(api, nombre, intervalosDominio, informe)) {
+            return informe;
+        }
+
         informe.estado = "indeterminado";
 
         if (informe.limiteInfinitoIndeterminado) {
             informe.detalle = "periodica";
+        } else if (informe.limiteInteriorIndeterminado) {
+            informe.detalle = "oscilante";
         }
 
         return informe;

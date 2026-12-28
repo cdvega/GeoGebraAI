@@ -88,7 +88,7 @@ test("dominio resuelto: intervalo en notación y en LaTeX (con la API falsa)", (
     assert.match(lineas[0].latex, /\\text\{Dominio: \} \\left\[0, \\infty\\right\)/);
 });
 
-test("el dominio resuelto lleva su estructura para resaltarlo; con familias no", () => {
+test("el dominio resuelto lleva su estructura para resaltarlo, también con exclusiones en familia", () => {
     const resuelto = lineasDeDominio({
         estado: "resuelto",
         condiciones: ["x > 0"],
@@ -99,6 +99,7 @@ test("el dominio resuelto lleva su estructura para resaltarlo; con familias no",
 
     assert.equal(resuelto[0].dominio.tipo, "intervalos");
 
+    // `ℝ - {kπ}` (`x/sen(x)`): se resalta sustituyendo los `k` de la ventana.
     const familia = lineasDeDominio({
         estado: "resuelto",
         condiciones: [],
@@ -107,7 +108,19 @@ test("el dominio resuelto lleva su estructura para resaltarlo; con familias no",
         conjunto: "ℝ - {k_{1} π}"
     });
 
-    assert.equal(familia[0].dominio, undefined);
+    assert.equal(familia[0].dominio.tipo, "recta");
+    assert.deepEqual(familia[0].dominio.exclusiones, ["k_{1} π"]);
+
+    // Con familias en las cotas (no se pueden situar) no lleva estructura.
+    const enCotas = lineasDeDominio({
+        estado: "resuelto",
+        condiciones: ["k_{1} π < x < 2"],
+        exclusiones: [],
+        sinResolver: [],
+        conjunto: null
+    });
+
+    assert.equal(enCotas[0].dominio, undefined);
 });
 
 test("dominio parcial conserva lo resuelto y avisa de lo pendiente", () => {

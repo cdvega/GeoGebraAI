@@ -118,8 +118,6 @@ export function conTramos(linea, tramos) {
 /**
  * Indica si una estructura de conjunto contiene familias (`1 / 2 π + k_{1} π`):
  * cotas de intervalo, puntos sueltos o exclusiones con el parámetro entero.
- * Esas estructuras no se resaltan sobre los ejes (las periódicas están
- * aparcadas).
  */
 export function contieneFamilias(estructura) {
     if (!estructura || typeof estructura !== "object") {
@@ -152,6 +150,45 @@ export function contieneFamilias(estructura) {
         .forEach(punto => valores.push(punto));
     (Array.isArray(estructura.exclusiones) ? estructura.exclusiones : [])
         .forEach(exclusion => valores.push(exclusion));
+
+    return valores.some(valor => String(valor ?? "").includes("k_"));
+}
+
+/**
+ * Indica si la estructura tiene familias **en cotas de intervalo o en puntos
+ * sueltos**: esas estructuras no se resaltan sobre los ejes (no se pueden
+ * situar). Las familias en **exclusiones** (`ℝ - {kπ}`) sí se saben dibujar:
+ * se sustituyen los `k` que caen en la ventana visible.
+ */
+export function familiasEnCotas(estructura) {
+    if (!estructura || typeof estructura !== "object") {
+        return false;
+    }
+
+    const valores = [];
+
+    const intervalos = Array.isArray(estructura.intervalos) ? estructura.intervalos : [];
+
+    intervalos.forEach(intervalo => {
+        if (!intervalo) {
+            return;
+        }
+
+        if (intervalo.punto) {
+            valores.push(intervalo.punto);
+        }
+
+        if (intervalo.inferior) {
+            valores.push(intervalo.inferior.valor);
+        }
+
+        if (intervalo.superior) {
+            valores.push(intervalo.superior.valor);
+        }
+    });
+
+    (Array.isArray(estructura.puntos) ? estructura.puntos : [])
+        .forEach(punto => valores.push(punto));
 
     return valores.some(valor => String(valor ?? "").includes("k_"));
 }
